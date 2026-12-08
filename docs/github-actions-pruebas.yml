@@ -1,3 +1,5 @@
+# Plantilla, no un flujo activo. GitHub Actions solo ejecuta archivos de .github/workflows/.
+# Para activar las pruebas, copia este archivo a .github/workflows/pruebas.yml.
 name: Pruebas del elevador
 on: [push, pull_request]
 

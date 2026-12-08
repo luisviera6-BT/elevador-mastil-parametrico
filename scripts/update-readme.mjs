@@ -49,7 +49,7 @@ const rows = [
   both('Momento estabilizante / volcante, extendido (kN·m)', '11,70 / 3,05', (x) => pair(x.stabilizingKNm, x.overturningKNm, 2)),
   both('Relación de vuelco R, extendido (crítico)', '3,84', (x) => number(x.stabilityRatio, 2)),
   ['R con la torre retraída / a media altura', '—', '—', pair(low.current.stabilityRatio, middle.current.stabilityRatio, 2)],
-  both('Esbeltez H/(2b), extendido', '≈ 5,4', (x) => number(x.slenderness, 2)),
+  both('Esbeltez H/(2 b), extendido', '≈ 5,4', (x) => number(x.slenderness, 2)),
   ['Esbeltez retraída / a media altura', '—', '—', pair(low.current.slenderness, middle.current.slenderness, 2)],
   both('Momento por viento, extendido (kN·m)', '—', (x) => number(x.windMomentKNm, 2)),
   ['Momento por viento retraído / a media altura (kN·m)', '—', '—', pair(low.current.windMomentKNm, middle.current.windMomentKNm, 2)],
@@ -66,10 +66,19 @@ const table = [
 const notices = Object.values(c.criteria)
   .filter(({ status }) => status !== 'ok')
   .map(({ label, detail }) => `**${label}** (${detail})`);
-const thresholds = `Las referencias editables de este preset son FS con un cable flojo ≥ ${number(params.minCableFS, 0)}, reserva de potencia ≥ ${number(params.minPowerReservePct, 0)} %, R ≥ ${number(params.minStabilityRatio, 1)} y D/d ≥ ${number(params.minPulleyRatio, 0)}.`;
-const result = [table, thresholds, notices.length
-  ? `Quedan ${notices.length} criterios por revisar. ${new Intl.ListFormat('es', { type: 'conjunction' }).format(notices)}.`
-  : 'Todas las estimaciones están dentro de las referencias elegidas.'].join('\n\n');
+const list = new Intl.ListFormat('es', { type: 'conjunction' });
+const thresholds = list.format([
+  `factor de seguridad (FS) con un cable flojo ≥ ${number(params.minCableFS, 0)}`,
+  `reserva de potencia ≥ ${number(params.minPowerReservePct, 0)} %`,
+  `relación de vuelco R ≥ ${number(params.minStabilityRatio, 1)}`,
+  `relación D/d ≥ ${number(params.minPulleyRatio, 0)}`,
+  `esbeltez H/(2 b) ≤ ${number(params.maxSlenderness, 0)}`,
+  `ángulo de desvío ≤ ${number(params.maxFleetAngleDeg, 0)}°`,
+]);
+const pending = notices.length
+  ? `Quedan ${notices.length} ${notices.length === 1 ? 'criterio' : 'criterios'} fuera de esas referencias. ${list.format(notices)}.`
+  : 'Con las referencias elegidas, las estimaciones de este preset quedan dentro de los umbrales.';
+const result = [table, `Las referencias editables de este preset son ${thresholds}.`, pending].join('\n\n');
 
 const formulas = formulasFor(params).map(({ title, formula, assumption, source }) => {
   const link = source ? ` [${new URL(source).hostname.includes('pfeifer') ? 'Ficha PFEIFER' : 'NASA Glenn'}](${source})` : '';
