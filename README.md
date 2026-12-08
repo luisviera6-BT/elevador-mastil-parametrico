@@ -3,6 +3,7 @@
 Diseñador paramétrico 3D de un andamio elevador móvil por **Luis Viera, ingeniero mecánico de Ecuador**.
 Sigue los cables desde el tambor hasta el carro, detén el izaje y examina la geometría y la lista de materiales de esa configuración.
 Compara cómo cambian la tensión, la reserva de potencia y el equilibrio al vuelco al variar la carga o los apoyos.
+Elige la **altura de elevación** entre 4 y 10 m, reproduce la **secuencia con dos personas** y descarga los **planos preliminares** de esa altura.
 
 ![Preset Estilo video a media altura: el mástil telescópico a medio extender, el recorrido y los criterios de diseño](docs/captura-escritorio.png)
 
@@ -20,9 +21,9 @@ Abre `http://localhost:8000` en el equipo o `http://IP-DEL-EQUIPO:8000` en el te
 
 | Conjunto | Configuración |
 | --- | --- |
-| Mástil | Telescópico de cuatro etapas anidadas: base fija de tubo de 80 × 80 × 5 mm con cruces en X y tres etapas móviles de tubo de 36 mm. Mide 3,2 m retraído y 10 m extendido. El modo **Torre fija** conserva los cinco módulos de 2 m. |
+| Mástil | Telescópico de cuatro etapas anidadas: base fija de tubo de 80 × 80 × 5 mm con cruz en X en la cara izquierda (la derecha es la de acceso y queda libre) y tres etapas móviles de tubo de 36 mm. Mide 3,2 m retraído y 10 m extendido. El modo **Torre fija** conserva los cinco módulos de 2 m. |
 | Chasis | Base de 1200 × 1500 mm, ruedas de Ø 150 mm y cuatro estabilizadores desplegados de 450 mm. |
-| Plataforma | Piso de 1100 × 900 mm, baranda de 1100 mm y carga útil de estudio de 250 kg. |
+| Plataforma | Piso de 1100 × 900 mm, baranda de 1100 mm y carga útil de estudio de 250 kg. En el lado de acceso (+X) la baranda es un portillo de dos barras abatibles y el chasis lleva un estribo exterior a media altura del piso bajo. |
 | Suspensión | Cuatro cables de izaje de Ø 10 mm con reenvío 2:1 hasta la primera etapa móvil y doce cables de cascada de longitud fija entre etapas. La cascada multiplica la carga del izaje, por eso el preset telescópico usa cable más grueso y reenvío. |
 | Accionamiento | Motorreductor de 2,2 kW a 1450 rpm, reducción 120:1, rendimiento global de 0,80 y diámetro efectivo de tambor de 160 mm. |
 
@@ -38,7 +39,7 @@ La columna histórica reproduce las hipótesis de la revisión inicial, con torr
 | Carrera por etapa / solape extendido (m) | — | — | 2,27 / 0,76 |
 | Masa móvil del carro sin carga (kg) | 122,9 | 92,3 | 87,2 |
 | Masa de las etapas móviles (kg) | — | — | 290,0 |
-| Masa de acero total (kg) | 1.048,6 | 1.020,4 | 748,1 |
+| Masa de acero total (kg) | 1.048,6 | 1.020,4 | 743,6 |
 | Carga equivalente en el izaje (kg) | 372,9 | 342,3 | 1.909,8 |
 | Tensión de izaje / de cascada por cable (kN) | 1,052 / — | 0,965 / — | 2,693 / 3,617 |
 | Tensión gobernante, uniforme / uno flojo (kN) | 1,052 / — | 0,965 / 1,287 | 3,617 / 4,823 |
@@ -51,9 +52,9 @@ La columna histórica reproduce las hipótesis de la revisión inicial, con torr
 | Par ideal en tambor (N·m) | 336,5 | 309,0 | 861,8 |
 | Carrera del piso / tiempo de trayecto a ×1 (m / s) | 8,36 / 83 | 8,36 / 82,6 | 9,07 / 44,8 |
 | Brazo de apoyo mínimo (m) | 0,918 | 0,918 | 0,918 |
-| Momento estabilizante / volcante, extendido (kN·m) | 11,70 / 3,05 | 11,44 / 5,39 | 8,99 / 5,21 |
-| Relación de vuelco R, extendido (crítico) | 3,84 | 2,12 | 1,73 |
-| R con la torre retraída / a media altura | — | — | 7,15 / 2,92 |
+| Momento estabilizante / volcante, extendido (kN·m) | 11,70 / 3,05 | 11,44 / 5,39 | 8,95 / 5,21 |
+| Relación de vuelco R, extendido (crítico) | 3,84 | 2,12 | 1,72 |
+| R con la torre retraída / a media altura | — | — | 7,13 / 2,91 |
 | Esbeltez H/(2b), extendido | ≈ 5,4 | 5,45 | 5,45 |
 | Esbeltez retraída / a media altura | — | — | 1,74 / 3,59 |
 | Momento por viento, extendido (kN·m) | — | 2,56 | 2,64 |
@@ -73,11 +74,72 @@ El ensayo con un cable flojo redistribuye la carga entre los cables restantes. L
 
 ## Explorar el elevador
 
-- En **Parámetros** puedes cambiar de preset, modificar la geometría o editar las hipótesis y los umbrales. Los tres presets usan el **mástil telescópico** que muestra el video: abajo la torre está retraída y sus etapas salen a la vez que sube el piso. **Estilo video** tiene tres etapas y 6 m, **Torre compacta** dos etapas y 4 m. En **Geometría del mástil** eliges el modo (telescópico o torre fija), el número de etapas, las alturas retraída y extendida y el solape mínimo; una combinación sin solape, sin carrera o sin sitio para anidar las etapas se rechaza con un aviso. Las figuras de escala se representan en la plataforma y su peso se introduce dentro de la carga útil.
+- En **Parámetros** puedes cambiar de preset, modificar la geometría o editar las hipótesis y los umbrales. Los tres presets usan el **mástil telescópico** que muestra el video: abajo la torre está retraída y sus etapas salen a la vez que sube el piso. **Estilo video** tiene tres etapas y 6 m, **Torre compacta** dos etapas y 4 m. La altura extendida se elige en la barra **Altura de elevación** del visor. En **Geometría del mástil** eliges el modo (telescópico o torre fija), el número de etapas, la altura retraída y el solape mínimo; una combinación sin solape, sin carrera o sin sitio para anidar las etapas se rechaza con un aviso. Las figuras de escala se representan en la plataforma y su peso se introduce dentro de la carga útil.
 - El visor 3D se maneja como un visor BIM: órbita alrededor de un pivote, zoom hacia el cursor, vistas rápidas, selección de piezas y plano de sección. Consulta [Navegación del visor 3D](#navegación-del-visor-3d).
 - Pausa el izaje o arrastra el control de recorrido. Elige ×1, ×5 o ×10 para cambiar la velocidad de reproducción. La cota indica la altura del piso desde el suelo. La tabla **cálculo según la altura** compara vuelco, viento y esbeltez en la altura actual con el caso extendido. Las vistas de frente, lateral y planta, el encuadre y el detalle de polea ayudan a inspeccionar el recorrido. [Captura móvil](docs/captura-movil.png)
 - **Integridad del modelo** comprueba la geometría. **Criterios de diseño** compara las estimaciones con referencias editables. Las tarjetas identifican el criterio que origina cada aviso. **Ver cálculo** detalla las hipótesis activas, incluida la acción del viento, y los resultados.
 - **Materiales** muestra las cantidades y masas por componente. **Exportar** guarda los parámetros en JSON, la lista de materiales en CSV o el modelo en GLB en la posición visible. **Importar** valida los parámetros antes de sustituir la configuración.
+
+## Altura de elevación paramétrica
+
+**Definición.** La altura que se elige es la **altura extendida del mástil** (`mastHeight`, H ext.): la cota del tope de la torre con todo extendido, medida desde la base del mástil (cara superior del chasis, a 302 mm del suelo en Rev J). **No es la cota del piso.** La cota máxima del piso sobre el suelo se deriva del modelo y aparece junto al selector, en «Ver cálculo» y en los planos; en Rev J a 10 m el tope de la torre queda a 10,30 m del suelo y el piso llega a 9,81 m.
+
+- La barra **Altura de elevación**, sobre el visor y común a las pestañas Modelo 3D, Materiales y Planos, tiene deslizador, campo numérico y los botones rápidos **4 m**, **8 m** y **10 m**. Admite **cualquier valor continuo entre 4 y 10 m** (el deslizador avanza de centímetro en centímetro; el campo acepta más decimales).
+- Al cambiarla, la torre se **dimensiona sola** con una regla fija (`src/height.js`), función solo del diseño base y de la altura:
+  1. el menor número de etapas con el que la torre se recoge dentro de la altura retraída del diseño base;
+  2. para ese número, la menor altura retraída (múltiplos de 0,1 m) que cumple las reglas que ya validaba el modelo: solape requerido, carrera mínima por etapa y sitio para anidar los bastidores, más altura libre para entrar de pie por el portillo;
+  3. si ningún número de etapas cabe en ese límite, la combinación de menor altura retraída.
+- Cada preset se reproduce exactamente a su propia altura. Rev J queda así: 4 m → 2 etapas y 2,4 m retraída; 6,5 m → 3 etapas y 2,8 m; 8 m → 4 etapas y 2,7 m; 10 m → 4 etapas y 3,2 m (el preset). La configuración de cable (Ø 10 mm, 2:1, cuatro cables) no cambia con la altura.
+- El modelo 3D, la simulación, la tabla **cálculo según la altura**, los criterios, la lista de materiales y los planos se recalculan a la vez. Las fórmulas son las mismas; solo cambia la altura que reciben.
+- **Restaurar base** devuelve el preset íntegro, que queda como referencia. Número de etapas y altura retraída siguen editables a mano en Parámetros; una altura retraída escrita a mano pasa a ser el límite de la regla.
+- En modo **Torre fija** el selector solo cambia la altura de la torre.
+
+## Secuencia con dos personas
+
+![Secuencia: dos personas suben por el estribo y el portillo](docs/secuencia-1-subir.png)
+
+Bajo el visor, **Reproducir secuencia** (subir personas → elevar → bajar → descender personas) muestra el uso completo:
+
+1. **Suben las personas.** Dos figuras caminan desde el suelo, pisan el estribo exterior y entran por el portillo, que se abre para dejarles paso. Entra primero quien ocupa el fondo del piso.
+2. **Sube la plataforma** con el portillo cerrado; las etapas telescópicas se extienden y los cables siguen al piso.
+3. **Baja la plataforma.**
+4. **Bajan las personas** por el mismo camino y el portillo se cierra.
+
+El botón alterna reproducir, pausar y continuar; **Reiniciar** vuelve al inicio y espera; el indicador marca la fase actual. El izaje usa el multiplicador ×1, ×5 o ×10 y las personas caminan a velocidad real. Mientras el usuario no mueva la cámara, el encuadre se acerca a la base durante el embarque y se abre a la torre completa durante el izaje. Mover el control de recorrido, pulsar el botón de izaje o cambiar un parámetro termina la secuencia. [Elevada](docs/secuencia-2-elevada.png) · [Bajando](docs/secuencia-3-bajar.png) · [Descenso](docs/secuencia-4-descender.png) · [Móvil](docs/secuencia-movil.png)
+
+Para que la secuencia fuera físicamente posible el modelo telescópico incorpora tres cambios, visibles también en materiales y planos:
+
+- **Portillo de dos barras abatibles** en el lado +X: son las mismas dos barras de baranda (misma masa), ahora abisagradas; la superior gira sobre el poste trasero y la intermedia sobre el delantero y, abiertas, quedan verticales junto a su poste sin barrer el interior del piso.
+- **Estribo exterior** a media altura entre el suelo y el piso bajo (372 mm en Rev J), con dos soportes y dos ménsulas de tubo de 30 mm.
+- **Cara de acceso sin diagonales** en la etapa base: la X de esa cara cerraba el paso. Con ello y el estribo, la masa de acero de Rev J pasa de 748,1 a 743,6 kg y la relación de vuelco de 1,73 a 1,72. Las tensiones de cable y la potencia no cambian.
+
+**Integridad del modelo** añade tres controles de la secuencia: fases en orden (con el portillo cerrado siempre que el piso está elevado), pies sobre el piso al 0, 50 y 100 % del recorrido —también en el suelo y al caminar— y ausencia de interferencias entre tronco y brazos de cada figura y barandas, portillo y el resto de perfiles.
+
+## Planos de fabricación preliminares
+
+![Pestaña Planos con el alzado frontal de Rev J](docs/planos-escritorio.png)
+
+La pestaña **Planos** genera las láminas de la altura elegida a partir del mismo modelo paramétrico (`src/plans.js`): cada perfil del modelo 3D se proyecta en la vista, de modo que plano y modelo no pueden divergir. [Vista móvil](docs/planos-movil.png)
+
+| Lámina | Contenido |
+| --- | --- |
+| 1 · Alzado frontal | Torre extendida y retraída a la misma escala. Cotas: tope de torre, H ext. (altura elegida), H retr., piso máximo y mínimo, baranda, solape, base, apoyos, plataforma y estribo. Tabla de datos principales. |
+| 2 · Alzado lateral | Vista desde el lado de acceso, extendida y retraída, con fondo de base, apoyos y plataforma. Tabla de etapas: perfil del montante, longitud, carrera, solape y plano. |
+| 3 · Planta | Torre retraída con base, plataforma, apoyos, estribo y lado de acceso. |
+| 4 · Despiece por etapa | Lista de materiales por conjunto —base fija y chasis, cada etapa telescópica, plataforma y portillo, equipos comerciales— con perfil, longitud de corte, cantidad, masa unitaria y masa total. |
+
+- **Formato.** A3 apaisado (420 × 297 mm), cotas en mm, escala normalizada elegida para que quepa la torre (1:40 o 1:50 en los alzados de Rev J). Cada lámina lleva cajetín con proyecto «Mástil Lab — Elevador de mástil», lámina, escala, altura elegida, fecha, revisión (el diseño base, con «· variante» si se ha modificado), autor «Luis Viera», iniciales LV y la leyenda «Plano preliminar — no apto para fabricación sin revisión de ingeniería».
+- **Descargas.** «SVG de esta lámina» (vectorial, autocontenido), «PDF · todas las láminas» (una página A3 por lámina) y «Lista de materiales CSV» (el despiece por etapa, separado por punto y coma). El PDF lo escribe `src/pdf.js`, un generador propio sin dependencias que usa las fuentes estándar Helvetica; no se carga ninguna librería ni recurso externo y funciona sin conexión y desde `file://`.
+- **PENDIENTE.** Los planos no inventan datos de fabricación. Lo que el modelo no define se rotula «PENDIENTE» en las láminas y en el CSV: calidad del acero, soldaduras, tolerancias, uniones y tornillería, bisagras y cierre del portillo, anclaje del estribo, topes y enclavamientos, tratamiento superficial, y la masa y el modelo de catálogo de los equipos comerciales. Una pieza sin perfil o sin longitud en el inventario aparece también como «PENDIENTE».
+
+### Limitaciones
+
+- Los planos son de conjunto y preliminares: no hay planos de taller por pieza, detalles de nudo ni desarrollo de chapas. Las longitudes de corte son teóricas, sin sobremedidas ni preparación de bordes.
+- Las vistas se dibujan del fondo al frente con relleno blanco; no es una eliminación exacta de líneas ocultas y los cables se dibujan encima con trazo fino.
+- Ruedas, apoyos, tambor, poleas, piso, rodapié y estribo se dibujan simplificados; motor, ménsulas y herrajes menores no aparecen en los alzados aunque sí cuentan en el despiece cuando tienen masa modelada.
+- La secuencia solo existe en modo telescópico: en la torre fija las riostras y los travesaños de módulo cierran las cuatro caras y el control lo indica. Las figuras son maniquíes de escala con piernas rígidas; no se simula ergonomía, ni arnés, ni el esfuerzo de subir un peldaño de 372 mm.
+- El portillo, el estribo y la cara de acceso sin diagonales son decisiones de modelado para hacer posible el acceso; no proceden del video y requieren revisión estructural.
+- El dimensionado por altura aplica las reglas geométricas del modelo; no comprueba pandeo ni flecha de las etapas.
 
 ## Navegación del visor 3D
 
@@ -207,10 +269,10 @@ npm test
 
 También puedes usar Chrome en `/usr/bin/google-chrome` o indicar el ejecutable con `CHROME_PATH`. Antes de ejecutar las pruebas, `pretest` reconstruye el paquete para doble clic mediante `npm run build:file`.
 
-- **Unitarias** · `tests/calc.test.mjs` ejercita `calculate()` con la tabla histórica y con el modelo actual. Comprueba la redistribución con un cable flojo, los criterios editables y los casos de viento e inclinación.
-- **Navegador** · `tests/verify.mjs` sirve el sitio en una dirección local efímera. Comprueba escritorio a 1440 × 900, móvil a 390 × 844 y apertura directa con `file://` y HTTP bloqueado. Incluye animación, controles táctiles, presets, importación JSON y exportación de JSON, CSV y GLB. La navegación del visor se prueba con atajos, vistas rápidas y cubo, cambio de proyección, ajuste a la vista, zoom hacia el cursor, órbita alrededor del pivote, desplazamiento, selección de pieza, plano de sección y, en móvil, toque de selección, pellizco y arrastre con dos dedos.
-- **Integridad** · `window.runQA()` devuelve `{ passed, results }`. Cada resultado contiene `name`, `passed` y `detail`. Se comprueban dimensiones, perfiles, interferencias entre tubos, topes, recorrido y contacto del cable y correspondencia con materiales. Al 0, 50 y 100 % del recorrido se comparan la altura de torre, los solapes y la cota del piso de la geometría con las que usa el cálculo. Después del ensayo se restaura la posición del carro.
-- **Capturas** · `npm run capturas` actualiza los dos PNG de `docs/` desde el visor, con el preset Estilo video a media altura y una pieza seleccionada. El flujo de GitHub Actions ejecuta `npm test` con acceso de lectura al repositorio.
+- **Unitarias** · `tests/calc.test.mjs` ejercita `calculate()` con la tabla histórica y con el modelo actual. Comprueba la redistribución con un cable flojo, los criterios editables y los casos de viento e inclinación. `tests/altura-planos.test.mjs` comprueba la altura continua y el dimensionado a 4, 6,5, 8 y 10 m (etapas, solape, geometría y cálculo coherentes, y QA completo en un barrido de alturas de los tres presets), la secuencia (fases en orden, pies sobre el piso, portillo, detección de un acceso obstruido) y los planos (cotas iguales a las del modelo, cajetín, despiece que cuadra con la masa de acero, «PENDIENTE» donde falta un dato y PDF bien formado).
+- **Navegador** · `tests/verify.mjs` sirve el sitio en una dirección local efímera. Comprueba escritorio a 1440 × 900, móvil a 390 × 844 y apertura directa con `file://` y HTTP bloqueado. Incluye animación, controles táctiles, presets, importación JSON y exportación de JSON, CSV y GLB. También el selector de altura (botones 4, 8 y 10 m, campo continuo, deslizador, valor fuera de rango y «Restaurar base»), la secuencia completa con personas (fases en orden, pausa, pies sobre el piso al 0, 50 y 100 %, portillo cerrado al elevar, reinicio) y la pestaña Planos con sus descargas SVG, PDF y CSV. La navegación del visor se prueba con atajos, vistas rápidas y cubo, cambio de proyección, ajuste a la vista, zoom hacia el cursor, órbita alrededor del pivote, desplazamiento, selección de pieza, plano de sección y, en móvil, toque de selección, pellizco y arrastre con dos dedos.
+- **Integridad** · `window.runQA()` devuelve `{ passed, results }`. Cada resultado contiene `name`, `passed` y `detail`. Se comprueban dimensiones, perfiles, interferencias entre tubos, topes, recorrido y contacto del cable y correspondencia con materiales, y en modo telescópico los tres controles de la secuencia con personas. Al 0, 50 y 100 % del recorrido se comparan la altura de torre, los solapes y la cota del piso de la geometría con las que usa el cálculo. Después del ensayo se restaura la posición del carro.
+- **Capturas** · `npm run capturas` actualiza los PNG de `docs/` desde el visor: `captura-escritorio.png` y `captura-movil.png` (preset Estilo video a media altura y una pieza seleccionada), `secuencia-1-subir.png` a `secuencia-4-descender.png` y `secuencia-movil.png` (Rev J a 10 m) y `planos-escritorio.png` y `planos-movil.png`. El flujo de GitHub Actions ejecuta `npm test` con acceso de lectura al repositorio.
 
 ## Cómo se construyó
 
@@ -227,6 +289,8 @@ Con ayuda de Codex, los prototipos evolucionaron hasta una herramienta modular. 
 | `src/viewer.js`, `src/navigation.js`, `src/viewcube.js`, `src/viewer.css` | Escena Three.js, selección y sección; cámaras, pivote, zoom y gestos; cubo de vistas; barra y fichas del visor. |
 | `src/annotations.js`, `src/detail.js` | Cotas, etiquetas y detalle de polea. |
 | `src/calc.js`, `src/qa.js`, `src/export.js` | Estimaciones, criterios de diseño, integridad e intercambio de archivos. |
+| `src/height.js`, `src/sequence.js`, `src/model/people.js` | Dimensionado de la torre por altura; secuencia con personas y sus comprobaciones; figuras articuladas. |
+| `src/plans.js`, `src/pdf.js` | Láminas de planos (SVG), despiece por etapa y CSV; escritor PDF sin dependencias. |
 | `src/vendor/`, `src/fonts/` | Three.js, complementos, fuentes locales y licencias. |
 | `scripts/`, `src/offline/` | Generación de la documentación numérica y del paquete local. |
 | `tests/`, `docs/` | Pruebas reproducibles y capturas de escritorio y móvil. |

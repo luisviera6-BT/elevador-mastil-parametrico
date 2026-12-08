@@ -78,6 +78,8 @@ export class Parts {
     this.mass = 0;
     this.offsetY = 0;
     this.massHeightKgM = 0;
+    // Despiece propio del cuerpo (base, etapa o plataforma): alimenta los planos de fabricación.
+    this.items = new Map();
     // Conjunto comercial en curso (rueda, polea, winche…): sus piezas se seleccionan juntas en el visor.
     this.context = null;
   }
@@ -93,7 +95,13 @@ export class Parts {
     }
   }
 
-  register(name, mass, centerY, length = 0) {
+  register(name, mass, centerY, length = 0, profile = null) {
+    const key = [name, profile, Math.round(length * 1000)].join('|');
+    const item = this.items.get(key) ||
+      { name, profile, lengthMm: length ? Math.round(length * 1000) : null, quantity: 0, massKg: 0 };
+    item.quantity++;
+    item.massKg += mass;
+    this.items.set(key, item);
     const row = this.bom.get(name) || { name, material: 'Acero', quantity: 0, lengthM: 0, massKg: 0 };
     row.quantity++;
     row.lengthM += length;
@@ -132,9 +140,10 @@ export class Parts {
   box(c, size, material, name) {
     const mass = steelDensity * size.x * size.y * size.z;
     const dims = [size.x, size.y, size.z].map((v) => Math.round(v * 1000)).sort((a, b) => b - a);
+    const profile = 'Chapa ' + dims.join(' × ') + ' mm';
     this.add(boxGeometry, material, c, new THREE.Quaternion(), size,
-      name && { kind: 'chapa', name, profile: 'Chapa ' + dims.join(' × ') + ' mm', lengthM: dims[0] / 1000, massKg: mass });
-    if (name) this.register(name, mass, c.y);
+      name && { kind: 'chapa', name, profile, lengthM: dims[0] / 1000, massKg: mass });
+    if (name) this.register(name, mass, c.y, 0, profile);
   }
 
   cylinder(a, b, r, material, name) {
@@ -142,9 +151,10 @@ export class Parts {
       length = axis.length();
     const q = new THREE.Quaternion().setFromUnitVectors(up, axis.normalize());
     const mass = steelDensity * Math.PI * r * r * length;
+    const profile = 'Redondo Ø ' + Math.round(r * 2000) + ' mm';
     this.add(cylinderGeometry, material, a.clone().lerp(b, 0.5), q, V(r, length, r),
-      name && { kind: 'redondo', name, profile: 'Redondo Ø ' + Math.round(r * 2000) + ' mm', lengthM: length, massKg: mass });
-    if (name) this.register(name, mass, (a.y + b.y) / 2, length);
+      name && { kind: 'redondo', name, profile, lengthM: length, massKg: mass });
+    if (name) this.register(name, mass, (a.y + b.y) / 2, length, profile);
   }
 
   beam(name, a, b, w, d, t, material, normal) {
@@ -159,10 +169,11 @@ export class Parts {
     const c = a.clone().lerp(b, 0.5);
     const mass = steelDensity * (w * d - (w - 2 * t) * (d - 2 * t)) * length;
     const mm = (v) => Number((v * 1000).toFixed(1));
+    const profile = `Tubo ${mm(w)} × ${mm(d)} × ${mm(t)} mm`;
     this.add(hollowSection(w, d, t), material, c, q, V(1, length, 1), {
-      kind: 'perfil', name, profile: `Tubo ${mm(w)} × ${mm(d)} × ${mm(t)} mm`, lengthM: length, massKg: mass,
+      kind: 'perfil', name, profile, lengthM: length, massKg: mass,
     });
-    this.register(name, mass, c.y, length);
+    this.register(name, mass, c.y, length, profile);
     this.members.push({
       name,
       a: a.clone(),
@@ -199,21 +210,4 @@ export class Parts {
   }
 }
 
-// Teorema del eje separador para prismas orientados. El contacto entre caras
-// contiguas es válido. Una penetración mayor que la tolerancia sí se informa.
-export function overlap(a, b) {
-  const ca = a.a.clone().lerp(a.b, 0.5),
-    cb = b.a.clone().lerp(b.b, 0.5);
-  const delta = cb.sub(ca);
-  const separated = (axis) => {
-    const length = axis.length();
-    if (length < 1e-8) return false;
-    let range = 0;
-    for (let i = 0; i < 3; i++)
-      range += Math.abs(axis.dot(a.axes[i])) * a.half[i] + Math.abs(axis.dot(b.axes[i])) * b.half[i];
-    return Math.abs(delta.dot(axis)) >= range - 0.0001 * length;
-  };
-  if (a.axes.some(separated) || b.axes.some(separated)) return false;
-  for (const ax of a.axes) for (const bx of b.axes) if (separated(ax.clone().cross(bx))) return false;
-  return true;
-}
+export { overlap } from './overlap.js';

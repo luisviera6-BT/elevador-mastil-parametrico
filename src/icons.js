@@ -1,5 +1,8 @@
 // Trazos de interfaz sobre una cuadrícula de 24 unidades.
 const paths = {
+  plans: '<path d="M3.5 4.5h17v15h-17zM3.5 15h17M14 15v4.5M7 8h6v4H7z"/>',
+  people:
+    '<circle cx="8" cy="6" r="2.4"/><circle cx="16.5" cy="7" r="2.1"/><path d="M3.5 20v-5.5a4.5 4.5 0 0 1 9 0V20m1.5-6.8a3.8 3.8 0 0 1 6.5 2.6V20"/>',
   book: '<path d="M3 4.5c3-1 6-.5 9 1.5 3-2 6-2.5 9-1.5v14c-3-1-6-.5-9 1.5-3-2-6-2.5-9-1.5zM12 6v14"/>',
   cube: '<path d="m12 2.8 8.5 4.9v9.2L12 21.8l-8.5-4.9V7.7zM3.5 7.7 12 13l8.5-5.3M12 13v8.8"/>',
   sliders:

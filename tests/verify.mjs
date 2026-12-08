@@ -144,12 +144,13 @@ async function desktopChecks(page) {
   assert.match(csv, /winche/i);
   validateGLB(await download(page, 'glb'));
 
-  const heightField = page.locator('#fields input[type=number]').first();
+  const heightField = page.locator('#height-number');
   await heightField.fill('8');
   await heightField.press('Tab');
   const edited = JSON.parse(await download(page, 'json'));
   assert.equal(edited.params.mastHeight, 8, 'La edición debe actualizar los parámetros exportados');
   await qa(page, 'Mástil editado a 8 m');
+  await page.locator('#height-restore').click();
 
   await page.locator('summary').filter({ hasText: 'Perfil y arriostramiento' }).click();
   for (const bracing of ['k', 'none']) {
@@ -236,6 +237,331 @@ async function checkCriteria(page, saved) {
   assert.notEqual(await page.locator('[data-criterion="pulley"]').getAttribute('data-state'), 'ok');
   await set({});
   assert.equal(await page.locator('#preset').inputValue(), 'revj');
+}
+
+const lab = (page) => page.evaluate(() => window.mastilLab.sequence());
+const labParams = (page) => page.evaluate(() => window.mastilLab.params());
+const frames = (page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+
+// Selector de altura: deslizador, campo numérico continuo, botones rápidos y restauración del preset.
+async function heightChecks(page, { mobile = false } = {}) {
+  const field = page.locator('#height-number'),
+    range = page.locator('#height-range'),
+    note = page.locator('#height-note');
+  assert.ok(await page.locator('#height-bar').isVisible(), 'Falta la barra de altura');
+  assert.equal(await field.inputValue(), '10');
+  assert.equal(await range.inputValue(), '10');
+  assert.deepEqual(await page.locator('[data-height]').allTextContents(), ['4 m', '8 m', '10 m']);
+  assert.equal(await page.locator('[data-height="10"]').getAttribute('aria-pressed'), 'true');
+  assert.ok(await page.locator('#height-restore').isDisabled(), 'Con el preset intacto no hay nada que restaurar');
+  const critical = () => page.locator('#height-results [data-critical="towerHeightM"]').textContent();
+  const expect = async (height, stages, retracted, label) => {
+    const p = await labParams(page);
+    assert.deepEqual([p.mastHeight, p.stageCount, p.retractedHeight], [height, stages, retracted], label);
+    assert.deepEqual([p.cableDiameter, p.reeving, p.cableCount], [10, 2, 4], 'La altura no cambia el cable de Rev J');
+    // El deslizador avanza de centímetro en centímetro; el campo numérico conserva el valor exacto.
+    near(Number(await range.inputValue()), height, 0.0051, 'Deslizador de altura');
+    assert.equal(Number(await field.inputValue()), height);
+    const meters = height.toLocaleString('es-EC', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    assert.equal(await critical(), meters + ' m', 'El cálculo crítico usa la altura elegida');
+    assert.match(await note.textContent(), new RegExp(`^${stages} etapas · retraída ${retracted.toLocaleString('es-EC', { minimumFractionDigits: 2 })} m`));
+    assert.match(await page.locator('#call-mast-val').textContent(), new RegExp(` de ${height.toLocaleString('es-EC', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m · ${stages} etapas`));
+    await qa(page, label);
+  };
+  // Botones rápidos.
+  await page.locator('[data-height="4"]').click();
+  await expect(4, 2, 2.4, 'Altura rápida de 4 m');
+  assert.equal(await page.locator('[data-height="4"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('#preset').inputValue(), 'custom');
+  assert.ok(!(await page.locator('#height-restore').isDisabled()));
+  await page.locator('[data-height="8"]').click();
+  await expect(8, 4, 2.7, 'Altura rápida de 8 m');
+  const max8 = (await lab(page)).deckHeight;
+  if (!mobile) {
+    // Campo numérico: cualquier valor continuo.
+    await field.fill('6.5');
+    await field.press('Tab');
+    await expect(6.5, 3, 2.8, 'Altura escrita de 6,5 m');
+    await field.fill('7.348');
+    await field.press('Tab');
+    await expect(7.348, 3, 3.1, 'Altura continua de 7,348 m');
+    assert.equal(await page.locator('[data-height="8"]').getAttribute('aria-pressed'), 'false');
+    // Fuera de rango: aviso y se conserva el diseño.
+    await field.fill('11');
+    await field.press('Tab');
+    assert.match(await page.locator('#toast').textContent(), /entre 4 y 10 m/);
+    assert.equal(Number(await field.inputValue()), 7.348);
+  }
+  // Deslizador.
+  await range.evaluate((el) => {
+    el.value = '9.27';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.waitForFunction(() => window.mastilLab.params().mastHeight === 9.27);
+  await expect(9.27, 4, 3, 'Altura con el deslizador a 9,27 m');
+  // La simulación recorre la nueva altura.
+  await page.locator('#travel').fill('1000');
+  const top = await lab(page);
+  assert.ok(top.deckHeight > max8 || mobile, 'El piso llega más alto con más altura');
+  assert.match(await page.locator('#travel-height').textContent(), /^9,\d\d m$/);
+  // «Restaurar base» devuelve el preset íntegro.
+  await page.locator('#height-restore').click();
+  assert.equal(await page.locator('#preset').inputValue(), 'revj');
+  await expect(10, 4, 3.2, 'Diseño base restaurado');
+  assert.ok(await page.locator('#height-restore').isDisabled());
+  assert.equal(await page.locator('[data-height="10"]').getAttribute('aria-pressed'), 'true');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Desbordamiento horizontal con la barra de altura');
+  console.log(`${mobile ? 'Móvil' : 'Escritorio'} · selector de altura, botones rápidos 4/8/10 m y restauración verificados`);
+}
+
+// Comprobaciones físicas de un instante de la secuencia.
+function checkSequenceState(state, label) {
+  if (state.travel > 0) assert.equal(state.gate, 0, `${label}: portillo cerrado con el piso elevado`);
+  for (const person of state.people) {
+    if (person.onDeck) near(person.footY - state.deckHeight, 0.001, 0.002, `${label}: pies sobre el piso`);
+    assert.ok(person.footY > -0.003, `${label}: pies bajo el suelo`);
+    // Caminando en llano, la suela de apoyo sigue en el suelo.
+    if (person.level === 'ground') near(person.footY, 0.002, 0.004, `${label}: pies en el suelo al caminar`);
+  }
+}
+
+// Secuencia completa con dos personas: fases en orden, pausa, reinicio y salida.
+async function sequenceChecks(page) {
+  const play = page.locator('#seq-play'),
+    reset = page.locator('#seq-reset'),
+    status = page.locator('#seq-status');
+  assert.match(await play.getAttribute('title'), /Reproducir secuencia: subir personas → elevar → bajar → descender personas/);
+  assert.equal(await page.locator('#seq-play-text').textContent(), 'Reproducir secuencia');
+  assert.deepEqual(await page.locator('#seq-phases li').evaluateAll((items) => items.map((li) => li.textContent)),
+    ['1Subir personas', '2Elevar', '3Bajar', '4Descender personas']);
+  assert.ok(await reset.isDisabled());
+  assert.equal(await status.textContent(), 'Lista para reproducir');
+  let state = await lab(page);
+  assert.deepEqual([state.state, state.available, state.peopleVisible, state.people.length], ['idle', true, false, 2]);
+  assert.deepEqual(state.phases.map(({ id }) => id), ['board', 'raise', 'lower', 'alight']);
+
+  // Registro de las fases que muestra el indicador mientras se reproduce.
+  await page.evaluate(() => {
+    window.seqLog = [];
+    const host = document.querySelector('#sequence');
+    new MutationObserver(() => {
+      const entry = host.dataset.state + ':' + host.dataset.phase;
+      if (window.seqLog.at(-1) !== entry) window.seqLog.push(entry);
+    }).observe(host, { attributes: true });
+  });
+  await page.locator('#playback-rate').selectOption('10');
+  await play.click();
+  assert.equal(await page.locator('#play-state').textContent(), 'En pausa', 'La secuencia toma el control del izaje');
+  assert.equal(await page.locator('#seq-play-text').textContent(), 'Pausar secuencia');
+  assert.match(await status.textContent(), /^Fase 1 de 4 · Suben las personas/);
+  assert.equal(await page.locator('#seq-phases [data-phase="board"]').getAttribute('aria-current'), 'step');
+  state = await lab(page);
+  assert.deepEqual([state.state, state.phase, state.peopleVisible, state.travel], ['playing', 'board', true, 0]);
+  for (const person of state.people) {
+    assert.equal(person.onDeck, false);
+    near(person.footY, 0.001, 0.03, 'Las personas empiezan en el suelo');
+    assert.ok(person.x > 1.5, 'Empiezan fuera del elevador, del lado del acceso');
+  }
+  // El portillo se abre y las personas avanzan.
+  await page.waitForFunction(() => window.mastilLab.sequence().gate === 1);
+  // Pausa y continuación.
+  await play.click();
+  const paused = await lab(page);
+  assert.equal(paused.state, 'paused');
+  assert.match(await status.textContent(), /^En pausa · Fase 1 de 4/);
+  assert.equal(await page.locator('#seq-play-text').textContent(), 'Continuar secuencia');
+  await frames(page);
+  near((await lab(page)).time, paused.time, 1e-9, 'La pausa detiene la secuencia');
+  await qa(page, 'Secuencia en pausa durante el embarque');
+  near((await lab(page)).time, paused.time, 1e-9, 'El QA no mueve la secuencia');
+  assert.equal((await lab(page)).gate, paused.gate);
+  await play.click();
+  // Durante toda la reproducción: pies apoyados y portillo cerrado al elevar.
+  const seen = new Set();
+  let maxTravel = 0;
+  for (;;) {
+    state = await lab(page);
+    checkSequenceState(state, `t = ${state.time.toFixed(1)} s`);
+    maxTravel = Math.max(maxTravel, state.travel);
+    if (state.phase) seen.add(state.phase);
+    if (state.state === 'done') break;
+    assert.equal(state.state, 'playing');
+    await page.waitForTimeout(120);
+  }
+  assert.deepEqual([...seen], ['board', 'raise', 'lower', 'alight'], 'Fases en orden');
+  near(maxTravel, 1, 0.02, 'La plataforma llega arriba');
+  const log = await page.evaluate(() => window.seqLog.filter((entry) => !entry.startsWith('paused')));
+  assert.deepEqual(log.filter((entry, i) => entry !== log[i - 1]),
+    ['playing:board', 'playing:raise', 'playing:lower', 'playing:alight', 'done:'], 'El indicador recorre las cuatro fases');
+  assert.equal(await status.textContent(), 'Secuencia completada · personas en el suelo');
+  assert.equal(await page.locator('#seq-play-text').textContent(), 'Repetir secuencia');
+  assert.equal(await page.locator('#seq-phases [data-state="done"]').count(), 4);
+  state = await lab(page);
+  assert.deepEqual([state.travel, state.gate], [0, 0], 'Termina abajo y con el portillo cerrado');
+  for (const person of state.people) {
+    assert.equal(person.onDeck, false);
+    near(person.footY, 0.001, 0.002, 'Terminan con los pies en el suelo');
+    assert.ok(person.x > 1.5);
+  }
+
+  // Instantes exactos: pies sobre el piso al 0, 50 y 100 % y etapas extendidas.
+  const up = state.segments.find(({ kind }) => kind === 'travelUp');
+  for (const [fraction, tower] of [[0, '3,2'], [0.5, '6,6'], [1, '10,0']]) {
+    await page.evaluate((time) => window.mastilLab.seekSequence(time), up.start + fraction * (up.end - up.start));
+    state = await lab(page);
+    near(state.travel, fraction, 1e-9, 'Recorrido de la secuencia');
+    assert.equal(state.gate, 0);
+    for (const person of state.people) {
+      assert.equal(person.onDeck, true);
+      near(person.footY - state.deckHeight, 0.001, 0.0015, `Pies sobre el piso al ${fraction * 100} %`);
+    }
+    assert.match(await page.locator('#call-mast-val').textContent(), new RegExp(`^${tower} de 10,0 m · 4 etapas`), 'Las etapas se extienden con el piso');
+    assert.equal(Number(await page.locator('#travel').inputValue()), fraction * 1000);
+    await qa(page, `Secuencia con la plataforma al ${fraction * 100} %`);
+  }
+  assert.match(await status.textContent(), /Fase 2 de 4 · Sube la plataforma · piso a 9,81 m/);
+  const report = await page.evaluate(() => window.runQA().results.filter(({ name }) => name.startsWith('Secuencia')));
+  assert.deepEqual(report.map(({ name, passed }) => [name, passed]), [
+    ['Secuencia: fases en orden', true], ['Secuencia: pies sobre el piso', true], ['Secuencia: personas sin interferencias', true],
+  ]);
+  assert.match(report[1].detail, /0, 50 y 100 %/);
+  assert.match(report[2].detail, /baranda y portillo/);
+
+  // Reinicio: vuelve al principio y espera.
+  await reset.click();
+  state = await lab(page);
+  assert.deepEqual([state.state, state.time, state.travel, state.phase], ['paused', 0, 0, 'board']);
+  assert.equal(await page.locator('#seq-play-text').textContent(), 'Reproducir secuencia');
+  // Mover el recorrido a mano termina la secuencia y oculta las figuras del preset Rev J.
+  await page.locator('#travel').fill('300');
+  state = await lab(page);
+  assert.deepEqual([state.state, state.peopleVisible, state.gate], ['idle', false, 0]);
+  assert.ok(await reset.isDisabled());
+  assert.equal(await status.textContent(), 'Lista para reproducir');
+  // En la torre fija no hay acceso: el control lo explica y queda deshabilitado.
+  await page.locator('summary').filter({ hasText: 'Geometría del mástil' }).evaluate((summary) => { summary.parentElement.open = true; });
+  await page.locator('#param-mastMode').selectOption('fixed');
+  assert.ok(await play.isDisabled());
+  assert.match(await status.textContent(), /necesita el mástil telescópico/);
+  await page.locator('#param-mastMode').selectOption('telescopic');
+  assert.ok(!(await play.isDisabled()));
+  await page.locator('#height-restore').click();
+  await page.locator('#playback-rate').selectOption('5');
+  console.log('Escritorio · secuencia completa: fases en orden, pausa, pies sobre el piso, portillo, reinicio y salida verificados');
+}
+
+async function savedFile(page, selector, extension) {
+  const [file] = await Promise.all([page.waitForEvent('download'), page.locator(selector).click()]);
+  assert.equal(await file.failure(), null);
+  assert.ok(file.suggestedFilename().endsWith(extension), file.suggestedFilename());
+  return { name: file.suggestedFilename(), body: await readFile(await file.path()) };
+}
+
+function validatePDF(pdf, pages) {
+  const body = pdf.toString('latin1');
+  assert.ok(body.startsWith('%PDF-1.4') && body.trimEnd().endsWith('%%EOF'), 'PDF mal formado');
+  assert.equal((body.match(/\/Type \/Page /g) || []).length, pages, 'Una página por lámina');
+  assert.ok(body.includes('(Luis Viera) Tj') && body.includes('no apto para fabricaci\\363n'));
+}
+
+// Pestaña Planos: láminas SVG del modelo, cajetín, PENDIENTE y descargas SVG, PDF y CSV.
+async function plansChecks(page, { mobile = false } = {}) {
+  await page.locator('#tab-plans').click();
+  assert.equal(await page.locator('#tab-plans').getAttribute('aria-selected'), 'true');
+  const sheet = page.locator('#plans-sheet');
+  await sheet.locator('svg').waitFor({ state: 'visible' });
+  assert.ok(await page.locator('#model-content').isHidden());
+  const buttons = page.locator('#plans-sheets [role=radio]');
+  assert.deepEqual(await buttons.allTextContents(), ['1 · Alzado frontal', '2 · Alzado lateral', '3 · Planta', '4 · Despiece por etapa']);
+  const textOf = () => sheet.locator('svg text').allTextContents();
+  let text = await textOf();
+  for (const expected of ['Mástil Lab — Elevador de mástil', 'Plano preliminar — no apto para fabricación sin revisión de ingeniería',
+    'Luis Viera', 'LV', 'Rev J', '10,00 m', '1 de 4 · Alzado frontal', 'H ext. 10000', 'Piso máx. 9812', 'H retr. 3200', 'Base 1200', 'EXTENDIDO', 'RETRAÍDO']) {
+    assert.ok(text.includes(expected), `Falta «${expected}» en la lámina 1`);
+  }
+  assert.ok(text.some((item) => /^\d\d\/\d\d\/\d{4}$/.test(item)), 'Falta la fecha en el cajetín');
+  assert.ok(text.some((item) => item.startsWith('PENDIENTE · Soldaduras')));
+  assert.ok((await sheet.locator('svg polygon').count()) > 150, 'El alzado dibuja los perfiles del modelo');
+  assert.match(await page.locator('#plans-note').textContent(), /Altura elegida 10,00 m .*no apto para fabricación/);
+  for (const [index, expected] of [[1, 'Alzado lateral'], [2, 'Planta'], [3, 'Despiece por etapa']]) {
+    await buttons.nth(index).click();
+    assert.equal(await buttons.nth(index).getAttribute('aria-checked'), 'true');
+    text = await textOf();
+    assert.ok(text.includes(`${index + 1} de 4 · ${expected}`), `Lámina ${index + 1}`);
+  }
+  for (const expected of ['Montante de etapa telescópica', 'Tubo 36 × 36 × 5 mm', '3080', 'ETAPA TELESCÓPICA 3 · masa 89,8 kg', 'Barra abatible de portillo', 'PENDIENTE']) {
+    assert.ok(text.includes(expected), `Falta «${expected}» en el despiece`);
+  }
+  // La altura elegida cambia los planos sin salir de la pestaña.
+  await page.locator('[data-height="8"]').click();
+  text = await textOf();
+  assert.ok(text.includes('8,00 m') && text.includes('Rev J · variante') && text.includes('2580'), 'El despiece sigue a la altura de 8 m');
+  await buttons.nth(0).click();
+  text = await textOf();
+  for (const expected of ['H ext. 8000', 'H retr. 2700', '8,00 m']) assert.ok(text.includes(expected), `Falta «${expected}» a 8 m`);
+  assert.ok(!text.includes('H ext. 10000'));
+
+  // Descargas.
+  const svg = await savedFile(page, '#plans-svg', '.svg');
+  assert.equal(svg.name, 'mastil-lab-lamina-1-alzado-frontal-H8.00m.svg');
+  const svgText = svg.body.toString('utf8');
+  assert.ok(svgText.startsWith('<?xml') && svgText.includes('width="420mm"') && svgText.includes('H ext. 8000') && svgText.includes('Plano preliminar — no apto'));
+  const pdf = await savedFile(page, '#plans-pdf', '.pdf');
+  assert.equal(pdf.name, 'mastil-lab-planos-H8.00m.pdf');
+  validatePDF(pdf.body, 4);
+  const csv = await savedFile(page, '#plans-csv', '.csv');
+  assert.equal(csv.name, 'mastil-lab-despiece-H8.00m.csv');
+  const csvText = csv.body.toString('utf8');
+  assert.ok(csvText.startsWith('\uFEFF"Conjunto";"Pieza";"Perfil";"Material";"Longitud de corte (mm)";"Cantidad"'));
+  for (const expected of ['"Etapa telescópica 3";"Montante de etapa telescópica";"Tubo 36 × 36 × 5 mm"', 'PENDIENTE', '"Altura elegida (extendida del mástil, m)";"8"', 'Luis Viera (LV)']) {
+    assert.ok(csvText.includes(expected), `Falta «${expected}» en el CSV`);
+  }
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Desbordamiento horizontal en Planos');
+  const box = await sheet.boundingBox();
+  assert.ok(box.width <= (await page.evaluate(() => innerWidth)), 'La lámina se desplaza dentro de su marco');
+  await page.locator('#height-restore').click();
+  text = await textOf();
+  assert.ok(text.includes('H ext. 10000') && text.includes('Rev J'));
+  await page.locator('#tab-model').click();
+  assert.ok(await page.locator('#plans-content').isHidden());
+  await qa(page, 'Modelo tras generar planos');
+  console.log(`${mobile ? 'Móvil' : 'Escritorio'} · pestaña Planos, cajetín, PENDIENTE y descargas SVG, PDF y CSV verificados`);
+}
+
+// Deja la simulación de izaje en marcha, como al abrir la página.
+async function ensurePlaying(page) {
+  if ((await page.locator('#play-state').textContent()) !== 'En movimiento') await page.locator('#play').click();
+  assert.equal(await page.locator('#play-state').textContent(), 'En movimiento');
+}
+
+// En móvil: la secuencia cabe en pantalla, se puede pausar y mantiene los pies sobre el piso.
+async function mobileSequenceChecks(page) {
+  const stage = await page.locator('#view-panel').boundingBox();
+  for (const id of ['#seq-play', '#seq-reset', '#seq-phases', '#height-bar']) {
+    const box = await page.locator(id).boundingBox();
+    assert.ok(box && box.x >= stage.x - 1 && box.x + box.width <= stage.x + stage.width + 1, `${id} debe caber en el panel móvil`);
+  }
+  await page.locator('#seq-play').click();
+  await page.waitForFunction(() => window.mastilLab.sequence().time > 1.5);
+  await page.locator('#seq-play').click();
+  let state = await lab(page);
+  assert.deepEqual([state.state, state.phase, state.peopleVisible], ['paused', 'board', true]);
+  checkSequenceState(state, 'Embarque en móvil');
+  const up = state.segments.find(({ kind }) => kind === 'travelUp');
+  for (const fraction of [0, 0.5, 1]) {
+    await page.evaluate((time) => window.mastilLab.seekSequence(time), up.start + fraction * (up.end - up.start));
+    state = await lab(page);
+    near(state.travel, fraction, 1e-9, 'Recorrido en móvil');
+    for (const person of state.people) near(person.footY - state.deckHeight, 0.001, 0.0015, `Pies sobre el piso al ${fraction * 100} % en móvil`);
+  }
+  assert.match(await page.locator('#seq-status').textContent(), /Fase 2 de 4 · Sube la plataforma/);
+  await qa(page, 'Secuencia en móvil con la plataforma arriba');
+  await page.locator('#seq-reset').click();
+  assert.equal((await lab(page)).time, 0);
+  await page.locator('#travel').fill('640');
+  assert.equal((await lab(page)).state, 'idle');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Desbordamiento horizontal con la secuencia');
+  console.log('Móvil · secuencia con pausa, pies sobre el piso y reinicio verificados');
 }
 
 const viewerState = (page) => page.evaluate(() => window.mastilViewer.getState());
@@ -587,6 +913,10 @@ async function touchViewerChecks(page, client) {
 }
 
 async function mobileChecks(page) {
+  await heightChecks(page, { mobile: true });
+  await mobileSequenceChecks(page);
+  await plansChecks(page, { mobile: true });
+  await ensurePlaying(page);
   await page.locator('#edit-criteria').click();
   assert.ok(await page.locator('#param-minCableFS').evaluate((el) => el === document.activeElement));
   await page.locator('#close-config').click();
@@ -647,6 +977,51 @@ function collectErrors(page) {
   return errors;
 }
 
+// Capturas de la secuencia (preset Rev J a 10 m) y de la pestaña Planos.
+async function moreCaptures(page, name, mobile) {
+  const shot = async (file) => {
+    await settle(page);
+    await page.mouse.move(2, 2);
+    await frames(page);
+    await page.screenshot({ path: resolve(root, 'docs', file) });
+  };
+  await page.evaluate(() => {
+    const preset = document.querySelector('#preset');
+    preset.value = 'revj';
+    preset.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await settle(page);
+  await page.evaluate(() => {
+    const panel = document.querySelector('#view-panel');
+    scrollTo(0, panel.getBoundingClientRect().top + scrollY - 8);
+  });
+  const { segments } = await lab(page);
+  const at = (kind, fraction) => {
+    const segment = segments.filter((item) => item.kind === kind).at(kind === 'gateClose' ? -1 : 0);
+    return segment.start + fraction * (segment.end - segment.start);
+  };
+  const moments = [
+    ['secuencia-1-subir.png', at('walkOn', 0.47)],
+    ['secuencia-2-elevada.png', at('hold', 0.5)],
+    ['secuencia-3-bajar.png', at('travelDown', 0.55)],
+    ['secuencia-4-descender.png', at('walkOff', 0.42)],
+  ];
+  for (const [file, time] of mobile ? [['secuencia-movil.png', at('travelUp', 0.45)]] : moments) {
+    await page.evaluate((t) => window.mastilLab.seekSequence(t), time);
+    await qa(page, `Secuencia · ${file}`);
+    await shot(file);
+  }
+  await page.locator('#seq-reset').click();
+  await page.locator('#tab-plans').click();
+  await page.locator('#plans-sheet svg').waitFor({ state: 'visible' });
+  await page.evaluate(() => {
+    const panel = document.querySelector('#view-panel');
+    scrollTo(0, panel.getBoundingClientRect().top + scrollY - 8);
+  });
+  await shot(`planos-${name}.png`);
+  await page.locator('#tab-model').click();
+}
+
 async function waitForModel(page) {
   await page.waitForFunction(
     () =>
@@ -695,8 +1070,33 @@ async function fileChecks(browser) {
     await page.keyboard.press('s');
     assert.equal((await viewerState(page)).section.enabled, true);
     validateGLB(await download(page, 'glb'));
+    // Altura, secuencia y planos también funcionan desde el paquete local, sin servidor.
+    await page.keyboard.press('s');
+    await page.keyboard.press('Escape');
+    await page.locator('[data-height="8"]').click();
+    assert.deepEqual(await page.evaluate(() => {
+      const p = window.mastilLab.params();
+      return [p.mastHeight, p.stageCount, p.retractedHeight];
+    }), [8, 4, 2.7]);
+    await qa(page, 'Altura de 8 m desde file://');
+    await page.locator('#seq-play').click();
+    await page.waitForFunction(() => window.mastilLab.sequence().time > 1);
+    await page.locator('#seq-play').click();
+    const state = await lab(page);
+    assert.deepEqual([state.state, state.phase, state.peopleVisible], ['paused', 'board', true]);
+    const up = state.segments.find(({ kind }) => kind === 'travelUp');
+    await page.evaluate((time) => window.mastilLab.seekSequence(time), up.end);
+    const top = await lab(page);
+    near(top.travel, 1, 1e-9, 'Secuencia arriba desde file://');
+    for (const person of top.people) near(person.footY - top.deckHeight, 0.001, 0.0015, 'Pies sobre el piso desde file://');
+    await page.locator('#tab-plans').click();
+    await page.locator('#plans-sheet svg').waitFor({ state: 'visible' });
+    assert.ok((await page.locator('#plans-sheet svg text').allTextContents()).includes('H ext. 8000'));
+    validatePDF((await savedFile(page, '#plans-pdf', '.pdf')).body, 4);
+    assert.ok((await savedFile(page, '#plans-svg', '.svg')).body.toString('utf8').includes('Plano preliminar'));
+    assert.ok((await savedFile(page, '#plans-csv', '.csv')).body.toString('utf8').includes('PENDIENTE'));
     assert.deepEqual(errors, [], 'Errores al abrir index.html directamente');
-    console.log('Apertura directa · vista frontal, navegación y exportación GLB verificadas');
+    console.log('Apertura directa · navegación, GLB, altura, secuencia y planos (SVG, PDF, CSV) verificados');
   } finally {
     await context.close();
   }
@@ -774,9 +1174,15 @@ try {
         await page.evaluate(() => scrollTo(0, 0));
         await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
         await page.screenshot({ path: resolve(root, `docs/captura-${name}.png`) });
+        await page.locator('#pick-close').click();
+        await moreCaptures(page, name, mobile);
       } else if (mobile) await mobileChecks(page);
       else {
         await viewerChecks(page);
+        await heightChecks(page);
+        await sequenceChecks(page);
+        await plansChecks(page);
+        await ensurePlaying(page);
         await desktopChecks(page);
       }
       assert.deepEqual(errors, [], `Errores en ${name}`);

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Parts, V, overlap, palette } from './parts.js';
 import { buildFrame, buildPlatform } from './frame.js';
 import { buildWinch, buildRopes, buildCascade, checkRopes } from './ropes.js';
-import { addPeople } from './people.js';
+import { buildPeople } from './people.js';
 import { buildStage, buildPendant } from './stages.js';
 import { ASSUMPTIONS } from '../assumptions.js';
 import { mastLayout } from '../telescopic.js';
@@ -35,6 +35,13 @@ export function buildLift(p) {
     stages.push(new Parts(stageGroup, bom, members, true));
   }
   group.add(carriage, ropeGroup);
+  // Barras del portillo: giran con el carro y cuentan en su masa.
+  const gate = [0, 1].map(() => {
+    const barGroup = new THREE.Group();
+    barGroup.name = 'Portillo de acceso';
+    carriage.add(barGroup);
+    return { parts: new Parts(barGroup, bom, members, true), group: barGroup, hinge: V(), turn: 1 };
+  });
 
   const tube = p.tubeSize / 1000,
     wall = p.wallThickness / 1000;
@@ -57,8 +64,16 @@ export function buildLift(p) {
   const drumY = start + p.drumDiameter / 2000 + 0.053;
   const drumHalfWidthM = pw * 0.36 + 0.045;
   const { travelMin, travelMax } = layout;
+  // Acceso por la cara +X (la que mira a la vista isométrica): estribo exterior a media altura del
+  // piso bajo. Solo en modo telescópico; en la torre fija las riostras y los travesaños de módulo
+  // cierran las cuatro caras.
+  const side = 1;
+  const stepInner = side * (halfW + 0.031);
+  const access = telescopic
+    ? { side, stepY: travelMin / 2, stepInner, stepOuter: stepInner + side * 0.24, stepHalf: 0.25, gateX: side * (pw / 2 - 0.036) }
+    : null;
   const g = {
-    telescopic, layout, guideRadius, movingRadius, drumHalfWidthM,
+    telescopic, layout, access, accessSide: side, guideRadius, movingRadius, drumHalfWidthM,
     guideZ: telescopic ? layout.planes.at(-1) : postZ,
     guideTube: telescopic ? layout.stageTube : tube,
     tube,
@@ -80,10 +95,18 @@ export function buildLift(p) {
   buildFrame(parts, p, g, materials);
   buildWinch(parts, p, g, materials);
   stages.forEach((stage, i) => buildStage(stage, i + 1, g, layout, materials));
-  buildPlatform(moving, g, materials);
+  buildPlatform(moving, g, materials, gate);
   if (telescopic) buildPendant(moving, g, materials);
-  if (p.showPeople) addPeople(moving, g, materials);
-  const bodies = [parts, ...stages, moving];
+  // Las figuras cuelgan del conjunto y no del carro: así pueden caminar por el suelo en la secuencia.
+  const people = buildPeople(g, materials);
+  const peopleGroup = new THREE.Group();
+  peopleGroup.name = 'Figuras de escala';
+  peopleGroup.visible = Boolean(p.showPeople);
+  for (const figure of people) peopleGroup.add(figure.group);
+  group.add(peopleGroup);
+  const gateParts = gate.map((bar) => bar.parts);
+  const carriageMass = () => moving.mass + gateParts.reduce((sum, bar) => sum + bar.mass, 0);
+  const bodies = [parts, ...stages, moving, ...gateParts];
   const routes = buildRopes(parts, telescopic ? stages[0] : moving, ropeGroup, p, g, materials);
   const links = telescopic ? buildCascade(bodies, ropeGroup, p, g, materials) : [];
   for (const body of bodies) body.finish();
@@ -93,14 +116,14 @@ export function buildLift(p) {
   const staticMassHeightKgM = bodies.reduce((sum, body) => sum + body.massHeightKgM, 0);
   const metrics = {
     bom: [...bom.values()],
-    steelKg: parts.mass + stagesKg + moving.mass,
+    steelKg: parts.mass + stagesKg + carriageMass(),
     staticMassHeightKgM,
     // Momento de primer orden del acero con todo extendido, respecto al suelo.
     steelMassHeightKgM:
-      staticMassHeightKgM + moving.mass * travelMax +
+      staticMassHeightKgM + carriageMass() * travelMax +
       stageMassesKg.reduce((sum, mass, i) => sum + mass * (i + 1) * layout.stageTravel, 0),
-    platformSteelKg: moving.mass,
-    movingKg: moving.mass + ASSUMPTIONS.movingHardwareKg,
+    platformSteelKg: carriageMass(),
+    movingKg: carriageMass() + ASSUMPTIONS.movingHardwareKg,
     telescopic,
     stageCount: layout.stages,
     stageMassesKg,
@@ -126,7 +149,47 @@ export function buildLift(p) {
   let travel = 0,
     deckHeight = 0,
     towerHeight = layout.extended;
-  const movingMembers = members.filter((o) => o.moving);
+  const gateMembers = members.filter((o) => gateParts.includes(o.owner));
+  for (const member of gateMembers) member.baseAxes = member.axes.map((axis) => axis.clone());
+  const movingMembers = members.filter((o) => o.moving && !gateParts.includes(o.owner));
+  let gateOpen = 0;
+  const turn = new THREE.Quaternion(),
+    axisX = V(1, 0, 0);
+  // Coloca las barras del portillo: 0 cerrado (baranda continua), 1 abierto (verticales junto a su poste).
+  function placeGate() {
+    for (const bar of gate) {
+      turn.setFromAxisAngle(axisX, bar.turn * gateOpen * Math.PI / 2);
+      bar.group.quaternion.copy(turn);
+      bar.group.position.copy(bar.hinge).sub(bar.hinge.clone().applyQuaternion(turn));
+      for (const member of gateMembers) {
+        if (member.owner !== bar.parts) continue;
+        for (const [world, local] of [[member.a, member.localA], [member.b, member.localB]]) {
+          world.copy(local).sub(bar.hinge).applyQuaternion(turn).add(bar.hinge);
+          world.y += deckHeight;
+        }
+        member.axes = member.baseAxes.map((axis) => axis.clone().applyQuaternion(turn));
+      }
+    }
+  }
+  function setGate(fraction) {
+    gateOpen = THREE.MathUtils.clamp(fraction, 0, 1);
+    placeGate();
+    group.updateMatrixWorld(true);
+  }
+  // Las figuras con «onDeck» viajan pegadas al piso; las demás conservan su cota de apoyo.
+  function placePeople() {
+    for (const figure of people) if (figure.pose.onDeck) figure.setPose({ y: deckHeight });
+  }
+  function setPerson(index, pose) {
+    const figure = people[index];
+    if (figure) figure.setPose(pose.onDeck ? { ...pose, y: deckHeight } : pose);
+  }
+  // Devuelve portillo y figuras a su estado de reposo: cerrado y de pie sobre el piso.
+  function resetAccess() {
+    for (const figure of people) figure.setPose({ ...figure.home, swing: 0, onDeck: true, y: deckHeight });
+    peopleGroup.visible = Boolean(p.showPeople);
+    setGate(0);
+  }
   function setTravel(fraction) {
     const next = THREE.MathUtils.clamp(fraction, 0, 1);
     if (!Number.isFinite(next)) return;
@@ -137,6 +200,8 @@ export function buildLift(p) {
       stage.offsetY = stage.group.position.y = (i + 1) * layout.stageTravel * travel;
     });
     moving.offsetY = carriage.position.y = deckHeight;
+    placeGate();
+    placePeople();
     for (const member of movingMembers) {
       member.a.y = member.localA.y + member.owner.offsetY;
       member.b.y = member.localB.y + member.owner.offsetY;
@@ -170,6 +235,30 @@ export function buildLift(p) {
     group,
     metrics,
     members,
+    people,
+    access,
+    platformHalfDepth: pd / 2,
+    // Instante de la secuencia con personas que se está mostrando; null fuera de ella.
+    sequenceTime: null,
+    sequence: null,
+    // Despiece por cuerpo para los planos: base fija, cada etapa móvil y plataforma con portillo.
+    inventory: () => [
+      ['Base fija y chasis', [parts]],
+      ...stages.map((stage, i) => [`Etapa telescópica ${i + 1}`, [stage]]),
+      ['Plataforma y portillo', [moving, ...gateParts]],
+    ].map(([label, sources]) => ({ label, items: sources.flatMap((source) => [...source.items.values()]) })),
+    setGate,
+    setPerson,
+    resetAccess,
+    setPeopleVisible(visible) {
+      peopleGroup.visible = Boolean(visible);
+    },
+    get peopleVisible() {
+      return peopleGroup.visible;
+    },
+    get gateOpen() {
+      return gateOpen;
+    },
     routes,
     links,
     layout,

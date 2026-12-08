@@ -3,7 +3,11 @@ import { calculate } from './calc.js';
 import { runDiagnostics } from './qa.js';
 import { buildLift } from './model/lift.js';
 import { createViewer } from './viewer.js';
-import { exportBOM, exportGLB, exportParameters, importParameters } from './export.js';
+import { download, exportBOM, exportGLB, exportParameters, importParameters } from './export.js';
+import { HEIGHT_MAX, HEIGHT_MIN, sizeMastForHeight } from './height.js';
+import { PHASES, createSequence } from './sequence.js';
+import { buildPlans, despieceCSV, sheetToSVG } from './plans.js';
+import { sheetsToPDF } from './pdf.js';
 import { hydrateIcons, icon } from './icons.js';
 import {
   $,
@@ -12,6 +16,7 @@ import {
   syncControls,
   renderResults,
   renderHeights,
+  syncHeight,
   currentState,
   showEngineering,
   showGuide,
@@ -34,7 +39,8 @@ let preset = 'revj',
   direction = 1;
 let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let drawerTrigger;
-let onModelTab = true,
+let tab = 'model',
+  onModelTab = true,
   playbackRate = Number($('playback-rate').value),
   playbackStamp = '';
 const menus = [
@@ -42,6 +48,14 @@ const menus = [
   ['views', 'view-menu'],
 ];
 const clamp = (v, a, b) => Math.max(a, Math.min(v, b));
+// Altura retraída del diseño base: límite con el que el selector de altura dimensiona las etapas.
+let retractedLimit = DEFAULT_PARAMS.retractedHeight;
+// Secuencia con personas: «idle» fuera de ella; «playing», «paused» o «done» mientras se muestra.
+const seq = { state: 'idle', time: 0, stamp: '' };
+let envelopeBase = [];
+let plans = null,
+  plansStale = true,
+  planSheet = 0;
 
 function syncPlayback() {
   const step = Math.round(lift.travel * 1000),
@@ -70,8 +84,19 @@ function setPlaying(value) {
 
 function frame(dt, sceneChanged) {
   if (!lift || !onModelTab) return false;
-  const moving = playing && !document.hidden;
-  if (moving) {
+  const sequencing = seq.state === 'playing' && !document.hidden;
+  if (sequencing) {
+    // Las personas caminan a velocidad real; el izaje usa el multiplicador de la simulación.
+    const rate = lift.sequence.stateAt(seq.time).scaled ? playbackRate : 1;
+    seq.time = Math.min(lift.sequence.duration, seq.time + dt * rate);
+    const state = lift.sequence.apply(seq.time);
+    frameSequence(state.phase.id);
+    if (state.done) seq.state = 'done';
+    syncPlayback();
+    renderSequence(state);
+  }
+  const moving = sequencing || (playing && !document.hidden);
+  if (moving && !sequencing) {
     const stroke = lift.metrics.travelMax - lift.metrics.travelMin;
     const value = lift.travel + (direction * dt * playbackRate * calc.speedMMin) / (60 * stroke);
     if (value >= 1 || value <= 0) direction = value >= 1 ? -1 : 1;
@@ -93,6 +118,7 @@ function apply(raw, { fit = false, id = 'custom', keepTravel = true } = {}) {
   try {
     if (keepTravel && lift) nextLift.setTravel(lift.travel);
     nextCalc = calculate(next, nextLift);
+    nextLift.sequence = createSequence(nextLift, { tripSeconds: nextCalc.tripSeconds });
     nextReport = runDiagnostics(next, nextLift, nextCalc);
   } catch (error) {
     nextLift.dispose();
@@ -111,6 +137,10 @@ function apply(raw, { fit = false, id = 'custom', keepTravel = true } = {}) {
     [next.baseWidth / 2000, extendedTop, -next.baseDepth / 2000],
     [next.baseWidth / 2000, extendedTop, next.baseDepth / 2000],
   ] : [];
+  envelopeBase = envelope;
+  framedFor = '';
+  seq.state = 'idle';
+  seq.time = 0;
   viewer.setModel(nextLift.group, { fit: fit || !previous, envelope });
   lift = nextLift;
   params = next;
@@ -129,6 +159,187 @@ function apply(raw, { fit = false, id = 'custom', keepTravel = true } = {}) {
   updateQA();
   syncPlayback();
   detail?.update(lift, params);
+  const base = PRESETS[basePreset];
+  syncHeight(params, calc, { current: preset === basePreset, label: base.label, heightM: base.params.mastHeight });
+  seq.stamp = '';
+  renderSequence(null);
+  plansStale = true;
+  if (tab === 'plans') renderPlans();
+}
+
+// Preset cuyos parámetros coinciden uno a uno con los dados, o «custom».
+const presetOf = (candidate) =>
+  Object.entries(PRESETS).find(([, item]) => Object.keys(candidate).every((k) => item.params[k] === candidate[k]))?.[0] || 'custom';
+
+// Selector de altura: dimensiona las etapas para la altura pedida y actualiza modelo, cálculo y planos.
+function changeHeight(value, editing = false) {
+  const height = Number(value);
+  if (!Number.isFinite(height) || height < HEIGHT_MIN || height > HEIGHT_MAX) {
+    if (!editing) {
+      toast(`La altura de elevación debe estar entre ${HEIGHT_MIN} y ${HEIGHT_MAX} m.`);
+      syncHeight(params, calc, { current: preset === basePreset, label: PRESETS[basePreset].label, heightM: PRESETS[basePreset].params.mastHeight });
+    }
+    return;
+  }
+  if (height === params.mastHeight) return;
+  try {
+    const sized = sizeMastForHeight(params, height, retractedLimit);
+    apply(sized, { fit: true, id: presetOf(sized) });
+  } catch (error) {
+    if (!editing) toast(error.message);
+  }
+}
+
+// ——— Secuencia con personas ———
+const boardingEnvelope = () => {
+  const x = lift.access.stepOuter + lift.access.side * 2.2;
+  return [[x, 0, -0.9], [x, 0, 0.9], [x, 1.8, -0.9], [x, 1.8, 0.9]];
+};
+// Encuadre de la secuencia: cerca de la base mientras las personas suben o bajan (torre recogida)
+// y con la torre extendida completa durante el izaje. Solo actúa si el usuario no ha movido la vista.
+let framedFor = '';
+function frameSequence(phaseId) {
+  const riding = phaseId === 'raise' || phaseId === 'lower';
+  const key = lift.group.uuid + (riding ? 'riding' : 'ground');
+  if (framedFor === key) return;
+  framedFor = key;
+  viewer.setEnvelope(riding ? [...envelopeBase, ...boardingEnvelope()] : boardingEnvelope());
+}
+
+function renderSequence(state) {
+  const sequence = lift.sequence;
+  const active = seq.state !== 'idle';
+  const label = { idle: 'Reproducir secuencia', playing: 'Pausar secuencia', done: 'Repetir secuencia' }[seq.state] ||
+    (seq.time > 0 ? 'Continuar secuencia' : 'Reproducir secuencia');
+  let status;
+  if (!sequence.available) status = sequence.reason;
+  else if (!active) status = 'Lista para reproducir';
+  else if (seq.state === 'done') status = 'Secuencia completada · personas en el suelo';
+  else {
+    state ||= sequence.stateAt(seq.time);
+    const riding = state.phase.id === 'raise' || state.phase.id === 'lower';
+    status = `${seq.state === 'paused' ? 'En pausa · ' : ''}Fase ${state.phaseIndex + 1} de ${PHASES.length} · ${state.phase.label}` +
+      (riding ? ` · piso a ${fmt(lift.deckHeight, 2)} m` : '');
+  }
+  const index = !active ? -1 : seq.state === 'done' ? PHASES.length : (state || sequence.stateAt(seq.time)).phaseIndex;
+  const stamp = [seq.state, label, status, index].join('|');
+  if (stamp === seq.stamp) return;
+  seq.stamp = stamp;
+  $('sequence').dataset.available = String(sequence.available);
+  $('sequence').dataset.state = seq.state;
+  $('sequence').dataset.phase = index >= 0 && index < PHASES.length ? PHASES[index].id : '';
+  $('seq-play').disabled = !sequence.available;
+  $('seq-play-text').textContent = label;
+  $('seq-play').setAttribute('aria-label',
+    seq.state === 'playing' ? 'Pausar secuencia' : label + ': subir personas → elevar → bajar → descender personas');
+  $('seq-reset').disabled = !active;
+  $('seq-status').textContent = status;
+  [...$('seq-phases').children].forEach((item, i) => {
+    item.dataset.state = i < index ? 'done' : i === index ? 'current' : 'pending';
+    if (i === index) item.setAttribute('aria-current', 'step');
+    else item.removeAttribute('aria-current');
+  });
+}
+
+function playSequence() {
+  if (!lift.sequence.available) {
+    toast(lift.sequence.reason);
+    return;
+  }
+  if (seq.state === 'playing') {
+    seq.state = 'paused';
+    renderSequence();
+    return;
+  }
+  setPlaying(false);
+  if (seq.state === 'idle' || seq.state === 'done') seq.time = 0;
+  seq.state = 'playing';
+  const state = lift.sequence.apply(seq.time);
+  frameSequence(state.phase.id);
+  renderSequence(state);
+  syncPlayback();
+  viewer.render();
+}
+
+// Vuelve al inicio de la secuencia y espera: personas en el suelo, portillo cerrado y piso abajo.
+function restartSequence() {
+  if (seq.state === 'idle') return;
+  seq.state = 'paused';
+  seq.time = 0;
+  const state = lift.sequence.apply(0);
+  frameSequence(state.phase.id);
+  renderSequence(state);
+  syncPlayback();
+  viewer.render();
+}
+
+// Sale de la secuencia: portillo cerrado y figuras según «Figuras de escala».
+function leaveSequence() {
+  if (seq.state === 'idle') return;
+  seq.state = 'idle';
+  seq.time = 0;
+  lift.sequence.release();
+  framedFor = '';
+  viewer.setEnvelope(envelopeBase);
+  renderSequence(null);
+  viewer.render();
+}
+
+// ——— Planos ———
+const fileHeight = () => 'H' + params.mastHeight.toFixed(2) + 'm';
+function planMeta() {
+  const base = basePreset === 'revj' ? 'Rev J' : PRESETS[basePreset].label;
+  return {
+    heightM: params.mastHeight,
+    date: new Date().toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+    revision: preset === basePreset ? base : base + ' · variante',
+    author: 'Luis Viera',
+    initials: 'LV',
+  };
+}
+
+function renderPlans() {
+  if (plansStale || !plans) {
+    plans = buildPlans(lift, params, calc, planMeta());
+    plansStale = false;
+    planSheet = Math.min(planSheet, plans.sheets.length - 1);
+    syncPlayback();
+  }
+  $('plans-sheets').replaceChildren(...plans.sheets.map((sheet, i) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('role', 'radio');
+    button.setAttribute('aria-checked', String(i === planSheet));
+    button.dataset.sheet = i;
+    button.textContent = `${sheet.number} · ${sheet.title}`;
+    return button;
+  }));
+  const sheet = plans.sheets[planSheet];
+  $('plans-sheet').innerHTML = sheetToSVG(sheet, { standalone: false });
+  $('plans-sheet').dataset.height = params.mastHeight;
+  $('plans-note').innerHTML =
+    `Altura elegida <b style="color:inherit">${fmt(params.mastHeight, 2)} m</b> (extendida del mástil) · lámina ${sheet.number} de ${sheet.count} · A3 apaisado · escala ${sheet.scaleLabel}. ` +
+    '<b>Plano preliminar — no apto para fabricación sin revisión de ingeniería.</b> Lo que el modelo no define se rotula «PENDIENTE».';
+}
+
+function attachPlans() {
+  $('plans-sheets').onclick = (event) => {
+    const index = event.target.closest('[data-sheet]')?.dataset.sheet;
+    if (index === undefined) return;
+    planSheet = Number(index);
+    renderPlans();
+  };
+  $('plans-svg').onclick = () => {
+    const sheet = plans.sheets[planSheet];
+    download(new Blob([sheetToSVG(sheet)], { type: 'image/svg+xml' }), `mastil-lab-lamina-${sheet.number}-${sheet.id}-${fileHeight()}.svg`);
+  };
+  $('plans-pdf').onclick = () => {
+    const pdf = sheetsToPDF(plans.sheets, { title: `Mástil Lab — Elevador de mástil · ${fmt(params.mastHeight, 2)} m`, author: 'Luis Viera' });
+    download(new Blob([pdf], { type: 'application/pdf' }), `mastil-lab-planos-${fileHeight()}.pdf`);
+  };
+  $('plans-csv').onclick = () => {
+    download(new Blob(['\uFEFF', despieceCSV(plans.rows, plans.meta)], { type: 'text/csv;charset=utf-8' }), `mastil-lab-despiece-${fileHeight()}.csv`);
+  };
 }
 
 function updateQA() {
@@ -141,6 +352,8 @@ function changeParam(key, value, editing = false) {
   if (String(params[key]) === String(value)) return;
   try {
     apply({ ...params, [key]: value }, { fit: ['mastHeight', 'mastMode', 'stageCount', 'retractedHeight'].includes(key) });
+    // Una altura retraída fijada a mano pasa a ser el límite del selector de altura.
+    if (key === 'retractedHeight') retractedLimit = params.retractedHeight;
   } catch (error) {
     if (!editing) {
       toast(error.message);
@@ -151,6 +364,7 @@ function changeParam(key, value, editing = false) {
 
 function selectPreset(id) {
   if (!PRESETS[id]) return;
+  retractedLimit = PRESETS[id].params.retractedHeight;
   apply(PRESETS[id].params, { fit: true, id, keepTravel: false });
   viewer.setView('iso');
   direction = 1;
@@ -181,17 +395,19 @@ function openDrawer(open, trigger = $('open-config')) {
   }
 }
 
-function setTab(model) {
+const tabNames = ['model', 'bom', 'plans'];
+function setTab(name) {
+  tab = name;
+  const model = name === 'model';
   onModelTab = model;
-  $('tab-model').setAttribute('aria-selected', String(model));
-  $('tab-bom').setAttribute('aria-selected', String(!model));
-  $('model-content').hidden = !model;
-  $('bom-content').hidden = model;
+  for (const id of tabNames) {
+    $('tab-' + id).setAttribute('aria-selected', String(id === name));
+    $(id + '-content').hidden = id !== name;
+  }
   $('views').disabled = $('fullscreen').disabled = !model;
   closeMenus();
-  if (model) {
-    viewer.render();
-  }
+  if (model) viewer.render();
+  if (name === 'plans') renderPlans();
 }
 
 function attachParameterControls() {
@@ -229,16 +445,18 @@ function attachParameterControls() {
 }
 
 function attachNavigation() {
-  $('tab-model').onclick = () => setTab(true);
-  $('tab-bom').onclick = () => setTab(false);
-  for (const tab of [$('tab-model'), $('tab-bom')])
-    tab.onkeydown = (e) => {
-      if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
-        e.preventDefault();
-        setTab(e.key === 'Home' || (e.key !== 'End' && !onModelTab));
-        $(onModelTab ? 'tab-model' : 'tab-bom').focus();
-      }
+  for (const id of tabNames) {
+    $('tab-' + id).onclick = () => setTab(id);
+    $('tab-' + id).onkeydown = (e) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+      e.preventDefault();
+      const at = tabNames.indexOf(tab);
+      const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabNames.length - 1
+        : (at + (e.key === 'ArrowRight' ? 1 : tabNames.length - 1)) % tabNames.length;
+      setTab(tabNames[next]);
+      $('tab-' + tabNames[next]).focus();
     };
+  }
   for (const [button, menu] of menus)
     $(button).onclick = () => {
       const open = $(menu).hidden;
@@ -331,7 +549,39 @@ function attachViewerControls() {
   };
   $('section-position').style.setProperty('--progress', '50%');
   document.addEventListener('keydown', viewerShortcut);
-  $('play').onclick = () => setPlaying(!playing);
+  $('play').onclick = () => {
+    leaveSequence();
+    setPlaying(!playing);
+  };
+  $('seq-phases').innerHTML = PHASES.map(({ id, short }, i) => `<li data-phase="${id}" data-state="pending"><b>${i + 1}</b>${short}</li>`).join('');
+  $('seq-play').onclick = playSequence;
+  $('seq-reset').onclick = restartSequence;
+  // El deslizador responde de inmediato; el modelo se reconstruye una vez por fotograma.
+  let pendingHeight = null;
+  $('height-range').oninput = (e) => {
+    $('height-number').value = e.target.value;
+    e.target.style.setProperty('--progress', ((e.target.value - HEIGHT_MIN) / (HEIGHT_MAX - HEIGHT_MIN)) * 100 + '%');
+    if (pendingHeight === null) {
+      requestAnimationFrame(() => {
+        const value = pendingHeight;
+        pendingHeight = null;
+        changeHeight(value);
+      });
+    }
+    pendingHeight = e.target.value;
+  };
+  $('height-number').oninput = (e) => {
+    if (e.target.value !== '' && e.target.validity.valid) changeHeight(e.target.value, true);
+  };
+  $('height-number').onchange = (e) => changeHeight(e.target.value);
+  document.querySelector('.height-quick').onclick = (e) => {
+    const height = e.target.closest('[data-height]')?.dataset.height;
+    if (height) changeHeight(height);
+  };
+  $('height-restore').onclick = () => {
+    selectPreset(basePreset);
+    toast('Diseño base restaurado: ' + PRESETS[basePreset].label + '.');
+  };
   $('playback-rate').onchange = (e) => {
     playbackRate = Number(e.target.value);
   };
@@ -343,6 +593,7 @@ function attachViewerControls() {
     viewer.setTouchOrbit(enabled);
   };
   $('travel').oninput = (e) => {
+    leaveSequence();
     setPlaying(false);
     lift.setTravel(Number(e.target.value) / 1000);
     syncPlayback();
@@ -429,7 +680,10 @@ function viewerShortcut(e) {
   else if (key === '+' || key === '=') viewer.zoomBy(1.35);
   else if (key === '-') viewer.zoomBy(1 / 1.35);
   else if (key === '?' || key === 'h') showShortcuts();
-  else if (key === ' ' && !onControl) setPlaying(!playing);
+  else if (key === ' ' && !onControl) {
+    if (seq.state === 'playing' || seq.state === 'paused') playSequence();
+    else setPlaying(!playing);
+  }
   else if (arrows[key] && target === viewer.canvas) viewer.rotateBy(...arrows[key]);
   else return;
   e.preventDefault();
@@ -442,10 +696,8 @@ function attachFileControls() {
     if (!file) return;
     try {
       const imported = validateParams(await importParameters(file));
-      const match = Object.entries(PRESETS).find(([, item]) =>
-        Object.keys(imported).every((k) => item.params[k] === imported[k])
-      );
-      apply(imported, { fit: true, id: match?.[0] || 'custom' });
+      retractedLimit = imported.retractedHeight;
+      apply(imported, { fit: true, id: presetOf(imported) });
       toast('Parámetros importados.');
     } catch (error) {
       toast(error.message);
@@ -483,11 +735,38 @@ try {
   cube = createViewCube($('view-cube'), (id) => viewer.setView(id));
   // Estado de cámara, selección y sección para inspección y pruebas automáticas.
   window.mastilViewer = viewer;
+  // Estado de la secuencia y de los planos para las pruebas automáticas.
+  window.mastilLab = {
+    sequence: () => ({
+      state: seq.state, time: seq.time, duration: lift.sequence.duration ?? 0, available: lift.sequence.available,
+      travel: lift.travel, deckHeight: lift.deckHeight, gate: lift.gateOpen, peopleVisible: lift.peopleVisible,
+      phase: seq.state === 'idle' ? null : lift.sequence.stateAt(seq.time).phase.id,
+      phases: lift.sequence.phases?.map(({ id, start, end }) => ({ id, start, end })) ?? [],
+      segments: lift.sequence.segments?.map(({ kind, start, end }) => ({ kind, start, end })) ?? [],
+      people: lift.people.map((figure) => ({ ...figure.pose, footY: figure.footY() })),
+    }),
+    // Lleva la secuencia a un instante concreto y la deja en pausa.
+    seekSequence(time) {
+      if (!lift.sequence.available) return false;
+      seq.state = 'paused';
+      seq.time = Math.max(0, Math.min(lift.sequence.duration, time));
+      setPlaying(false);
+      const state = lift.sequence.apply(seq.time);
+      frameSequence(state.phase.id);
+      renderSequence(state);
+      syncPlayback();
+      viewer.render();
+      return true;
+    },
+    params: () => ({ ...params }),
+    plans: () => plans && { sheets: plans.sheets.map(({ id, title, number, scaleLabel }) => ({ id, title, number, scaleLabel })), rows: plans.rows.length },
+  };
   detail = createDetail(viewer, document.querySelector('.stage'));
   attachParameterControls();
   attachNavigation();
   attachViewerControls();
   attachFileControls();
+  attachPlans();
   apply(DEFAULT_PARAMS, { id: 'revj', fit: true });
   setPlaying(playing);
   window.runQA = () => {

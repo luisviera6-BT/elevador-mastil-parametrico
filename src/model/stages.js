@@ -45,12 +45,14 @@ export function buildStage(parts, index, g, layout, m) {
 
 // El mando colgante acompaña a la plataforma, como en los primeros planos del video.
 export function buildPendant(parts, g, m) {
-  const cx = g.pw / 2 - 0.036,
+  // Cuelga de la baranda opuesta al portillo.
+  const away = -g.accessSide;
+  const cx = away * (g.pw / 2 - 0.036),
     cz = g.pd * 0.23,
     guard = g.guard;
   parts.cylinder(V(cx, guard - 0.03, cz), V(cx, guard - 0.21, cz), 0.003, m.rubber);
   parts.box(V(cx, guard - 0.26, cz), V(0.031, 0.1, 0.045), m.ochre);
   for (const [y, material] of [[guard - 0.24, m.paint], [guard - 0.277, m.chassis]]) {
-    parts.cylinder(V(cx + 0.016, y, cz), V(cx + 0.021, y, cz), 0.011, material);
+    parts.cylinder(V(cx + away * 0.016, y, cz), V(cx + away * 0.021, y, cz), 0.011, material);
   }
 }

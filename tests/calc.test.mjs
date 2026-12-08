@@ -245,15 +245,16 @@ test('Vuelco, viento y esbeltez usan la altura actual y los criterios la altura 
       // El caso crítico no depende de dónde esté la simulación.
       near(c.towerHeightM, p.mastHeight, 1e-12);
       near(c.critical.stabilityRatio, c.stabilityRatio, 1e-12);
-      near(c.stabilityRatio, 2.8428, 0.0001);
+      // Masa y vuelco con la cara de acceso sin diagonales y el estribo exterior (antes 581,62 kg y 2,8428).
+      near(c.stabilityRatio, 2.8335, 0.0001);
       near(c.slenderness, 2.8085, 0.0001);
       near(c.tensionKN, 2.1929, 0.0001);
-      near(c.steelKg, 581.62, 0.01);
+      near(c.steelKg, 578.39, 0.01);
       return c.current;
     });
     near(states[0].towerHeightM, 2.6, 1e-9);
     near(states[1].towerHeightM, 4.3, 1e-9);
-    near(states[1].stabilityRatio, 4.2259, 0.0001);
+    near(states[1].stabilityRatio, 4.2134, 0.0001);
     near(states[1].windMomentKNm, 0.7667, 0.0001);
     near(states[2].windMomentKNm, 1.331, 0.0001);
     assert.ok(states[0].stabilityRatio > states[1].stabilityRatio && states[1].stabilityRatio > states[2].stabilityRatio);
@@ -299,12 +300,13 @@ test('Rev J telescópico: cuatro etapas, reenvío 2:1 y criterios revisados', ()
     near(c.stageTravelM, 6.8 / 3, 1e-12);
     near(c.overlapM, 0.7633, 0.0001);
     near(c.maxDeckHeightM, 9.8117, 0.0001);
-    near(c.steelKg, 748.12, 0.01);
+    // Cara de acceso sin diagonales y estribo exterior: antes 748,12 kg y R = 1,7255.
+    near(c.steelKg, 743.61, 0.01);
     near(c.equivalentKg, 1909.8, 0.05);
     near(c.slackSafetyFactor, 9.02, 0.01);
     near(c.requiredKW, 1.3631, 0.0001);
     near(c.speedMMin, 12.15, 0.01);
-    near(c.stabilityRatio, 1.7255, 0.0001);
+    near(c.stabilityRatio, 1.7186, 0.0001);
     near(c.pulleyRatio, 6.2, 1e-9);
     assert.deepEqual(Object.fromEntries(Object.entries(c.criteria).map(([key, { status }]) => [key, status])), {
       cable: 'ok', power: 'ok', stability: 'ok', pulley: 'amber', drum: 'ok', fleet: 'amber', slenderness: 'amber',

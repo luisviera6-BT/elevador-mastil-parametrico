@@ -35,7 +35,8 @@ const attr = (el, name, val) => {
   const s = String(val);
   if (el.getAttribute(name) !== s) el.setAttribute(name, s);
 };
-function placeLabel(viewer, anchor, index, w, h, small) {
+// «avoid» es el rectángulo de la otra etiqueta: si se pisan, esta se coloca debajo.
+function placeLabel(viewer, anchor, index, w, h, small, avoid) {
   const { box, path, dot } = labels[index];
   const a = viewer.project(anchor);
   const visible = a.visible && !($('view-name').textContent === 'Planta' && index === 0);
@@ -47,13 +48,16 @@ function placeLabel(viewer, anchor, index, w, h, small) {
   const bw = box.offsetWidth,
     bh = box.offsetHeight;
   const x = Math.round(clamp(a.x + dx * gap - (dx < 0 ? bw : 0), small ? 5 : 15, w - bw - (small ? 34 : 54)));
-  const y = Math.round(
+  let y = Math.round(
     clamp(
       a.y + (index === 0 ? -1 : 1) * (small ? 15 : 27) - bh / 2,
       small ? 30 : 47,
       h - bh - (small ? 28 : 32)
     )
   );
+  if (avoid && x < avoid.x + avoid.w + 6 && x + bw + 6 > avoid.x && y < avoid.y + avoid.h + 6 && y + bh + 6 > avoid.y) {
+    y = Math.min(avoid.y + avoid.h + 8, h - bh - (small ? 28 : 32));
+  }
   box.style.transform = `translate(${x}px,${y}px)`;
   const endX = dx > 0 ? x : x + bw,
     endY = y + bh / 2;
@@ -64,6 +68,7 @@ function placeLabel(viewer, anchor, index, w, h, small) {
   );
   attr(dot, 'cx', a.x.toFixed(1));
   attr(dot, 'cy', a.y.toFixed(1));
+  return { x, y, w: bw, h: bh };
 }
 
 export function refreshAnnotations(viewer, lift, p) {
@@ -88,8 +93,8 @@ export function refreshAnnotations(viewer, lift, p) {
     attr(text, 'y', (24 + (21 * y) / scale).toFixed(1));
   });
   if ($('annotations').hidden) return;
-  placeLabel(viewer, lift.anchors.mast, 0, w, h, w < 550);
-  placeLabel(viewer, lift.anchors.platform, 1, w, h, w < 550);
+  const mast = placeLabel(viewer, lift.anchors.mast, 0, w, h, w < 550);
+  placeLabel(viewer, lift.anchors.platform, 1, w, h, w < 550, mast);
   const base = lift.metrics.mastBaseHeight;
   const leftX = -(p.baseWidth - p.tubeSize) / 2000,
     leftZ = (p.baseDepth - p.tubeSize) / 2000;

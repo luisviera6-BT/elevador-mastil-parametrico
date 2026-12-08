@@ -47,13 +47,6 @@ function fieldHTML(field) {
     <input ${attrs} type="number" min="${min}" max="${max}" step="${step}" aria-label="${unit ? label + ' en ' + unit : label}">
     <span>${unit}</span>
   </div>`;
-  if (key === 'mastHeight')
-    return `<div class="ranged">
-      <div class="field-head">${labelHTML}${number}</div>
-      <input type="range" data-slider="${key}" aria-label="Ajustar la altura del mástil"
-        min="${min}" max="${max}" step="${step}">
-      <div class="range-extremes"><span>${min} m</span><span>${max} m</span></div>
-    </div>`;
   return `<div class="inline-field">${labelHTML}${number}</div>`;
 }
 
@@ -70,7 +63,7 @@ export function buildControls(change) {
           ${icon(({ stability: 'base', criteria: 'chart' })[id] || id, 16)}<span>${label}</span>${id === 'finish' ? '<i id="color-dot"></i>' : ''}
           <span class="chev">${icon('down', 13)}</span>
         </summary>
-        <div class="group-fields">${fields.map(fieldHTML).join('')}</div>
+        <div class="group-fields">${fields.filter(({ key }) => key !== 'mastHeight').map(fieldHTML).join('')}</div>
       </details>`
   ).join('');
   const fields = $('fields');
@@ -114,8 +107,6 @@ export function syncControls(p, preset) {
   const telescopic = p.mastMode === 'telescopic';
   $('param-moduleLength').disabled = telescopic;
   for (const key of ['stageCount', 'retractedHeight', 'stageOverlap']) $('param-' + key).disabled = !telescopic;
-  document.querySelector('label[for=param-mastHeight]').textContent =
-    telescopic ? 'Altura extendida del mástil' : 'Altura del mástil';
   $('color-dot').style.background = p.color;
 }
 
@@ -211,6 +202,28 @@ export function renderHeights(p, calc, current) {
   };
   write('current', current);
   write('critical', calc.critical);
+}
+
+// Barra de altura de elevación: deslizador, campo numérico, botones rápidos y resumen de la torre.
+export function syncHeight(p, calc, base) {
+  const range = $('height-range'),
+    field = $('height-number');
+  range.value = p.mastHeight;
+  fillRange(range);
+  if (document.activeElement !== field || Number(field.value) !== p.mastHeight) field.value = p.mastHeight;
+  for (const button of document.querySelectorAll('[data-height]')) {
+    button.setAttribute('aria-pressed', String(Number(button.dataset.height) === p.mastHeight));
+  }
+  $('height-restore').disabled = base.current;
+  const tower = calc.telescopic
+    ? `<b>${calc.stageCount} etapas</b> · retraída <b>${fmt(calc.retractedHeightM, 2)} m</b> · solape ${fmt(calc.overlapM * 1000)} mm`
+    : `<b>Torre fija</b> · ${calc.moduleCount} módulos`;
+  $('height-note').innerHTML =
+    `${tower} · piso máx. <b>${fmt(calc.maxDeckHeightM, 2)} m</b> sobre el suelo · base: ${base.label} (${fmt(base.heightM, 2)} m)`;
+}
+
+export function fillHeightRange() {
+  fillRange($('height-range'));
 }
 
 export const currentState = (p, lift) => stateAt(p, lift.metrics, lift.travel);
@@ -332,6 +345,21 @@ export function showGuide() {
       'play',
       'Mueve la plataforma',
       'Pausa o reproduce el izaje a ×1, ×5 o ×10. El multiplicador solo afecta a la reproducción. Arrastra el control de recorrido para inspeccionar una posición. En modo telescópico la torre arranca retraída y sus etapas salen a la vez que sube el piso. La cota del piso se mide desde el suelo.',
+    ],
+    [
+      'mast',
+      'Elige la altura de elevación',
+      'La barra superior del visor fija la altura extendida del mástil (tope de la torre sobre su base) con cualquier valor entre 4 y 10 m: deslizador, campo numérico o los botones 4, 8 y 10 m. La torre se dimensiona sola: el menor número de etapas que se recoge dentro de la altura retraída del diseño base y, para ese número, la menor altura retraída que respeta el solape. Modelo, simulación, cálculo y planos cambian a la vez. «Restaurar base» vuelve al preset.',
+    ],
+    [
+      'people',
+      'Reproduce la secuencia con personas',
+      '«Reproducir secuencia» muestra dos figuras que suben por el estribo y el portillo, la plataforma que se eleva y baja con ellas, y el descenso. Puedes pausar, continuar y reiniciar; el indicador marca la fase. El izaje usa el multiplicador ×1, ×5 o ×10; las personas caminan a velocidad real. Mover el control de recorrido o el botón de izaje termina la secuencia.',
+    ],
+    [
+      'plans',
+      'Descarga los planos',
+      'La pestaña «Planos» genera, para la altura elegida, alzado frontal, alzado lateral, planta y el despiece por etapa. Descarga cada lámina en SVG, todas en un PDF A3 y la lista de materiales en CSV. Son planos preliminares: lo que el modelo no define aparece como «PENDIENTE».',
     ],
     [
       'chart',

@@ -1,5 +1,6 @@
 import { validateParams } from './params.js';
 import { ropeLength, stateAt } from './calc.js';
+import { createSequence, inspectSequence } from './sequence.js';
 
 const finitePoint = (p) => p && [p.x, p.y, p.z].every(Number.isFinite);
 const good = (detail) => ({ passed: true, detail });
@@ -183,6 +184,19 @@ export function runDiagnostics(p, lift, estimate) {
   check('Carrera y reenvío de cable', () => checkTravel(p, lift));
   check(p.mastMode === 'telescopic' ? 'Etapas telescópicas y solapes' : 'Altura de la torre fija', () => checkMast(p, lift));
   check('Cálculo coherente con la altura', () => checkCalculation(p, lift, estimate));
+  if (p.mastMode === 'telescopic') {
+    // Secuencia con personas: se inspecciona de nuevo en cada control y se restituye la posición.
+    if (!lift.sequence) lift.sequence = createSequence(lift, { tripSeconds: estimate.tripSeconds });
+    let inspection;
+    const sequenceCheck = (key) => () => {
+      if (!lift.sequence.segments) return bad(lift.sequence.reason);
+      inspection ||= inspectSequence(lift, lift.sequence);
+      return inspection[key];
+    };
+    check('Secuencia: fases en orden', sequenceCheck('order'));
+    check('Secuencia: pies sobre el piso', sequenceCheck('feet'));
+    check('Secuencia: personas sin interferencias', sequenceCheck('clear'));
+  }
   check('Balance de acero', () => {
     const rows = lift.metrics.bom;
     const valid =

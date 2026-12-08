@@ -252,7 +252,9 @@ export function createViewer(container, { onFrame, onViewChange, onSelect, onPro
   }
   function describe(hit) {
     const mesh = hit.object;
-    const assembly = mesh.parent?.name || '';
+    // Una figura articulada reparte sus mallas en subgrupos de un mismo conjunto.
+    const owner = mesh.parent?.assemblyRoot || mesh.parent;
+    const assembly = owner?.name || '';
     if (!mesh.pieces) return { key: mesh, info: { kind: 'cable', name: mesh.name }, assembly, material: mesh.material.name, sources: [[mesh, null]] };
     const at = hit.faceIndex * 3;
     const piece = mesh.pieces.find((item) => at >= item.start && at < item.start + item.count);
@@ -260,7 +262,9 @@ export function createViewer(container, { onFrame, onViewChange, onSelect, onPro
     // Un conjunto (rueda, polea, figura…) reparte sus piezas entre varias mallas del mismo cuerpo.
     const shared = piece.info.kind === 'equipo' || piece.info.kind === 'figura';
     const sources = [];
-    for (const sibling of shared ? mesh.parent.children : [mesh]) {
+    const siblings = [];
+    if (shared) owner.traverse((node) => node.pieces && siblings.push(node));
+    for (const sibling of shared ? siblings : [mesh]) {
       const ranges = sibling.pieces?.filter((item) => (shared ? item.info === piece.info : item === piece));
       if (ranges?.length) sources.push([sibling, ranges]);
     }
@@ -454,6 +458,11 @@ export function createViewer(container, { onFrame, onViewChange, onSelect, onPro
     fit() {
       if (view === 'deck') setView('iso');
       else fit({ animate: true });
+    },
+    // Amplía o restituye el volumen que debe caber en el encuadre (p. ej. la zona de embarque).
+    setEnvelope(extentPoints = [], { refit = true } = {}) {
+      envelope = extentPoints.map((xyz) => new THREE.Vector3(...xyz));
+      if (refit && fitted && view !== 'deck') fit({ animate: true });
     },
     followPlatform(centerY) {
       deckCenterY = centerY;

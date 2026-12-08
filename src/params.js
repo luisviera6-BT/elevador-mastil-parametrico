@@ -23,7 +23,8 @@ export const GROUPS = [
         ['telescopic', 'Telescópico'],
         ['fixed', 'Torre fija'],
       ]),
-      number('mastHeight', 'Altura extendida del mástil', 'm', 4, 12, 0.5),
+      // Altura de elevación: cualquier valor continuo. El selector de altura dimensiona las etapas.
+      { ...number('mastHeight', 'Altura extendida del mástil', 'm', 4, 10, 0.01), continuous: true },
       { ...number('stageCount', 'Número de etapas', '', 2, 5, 1), optionalDefault: 4 },
       { ...number('retractedHeight', 'Altura retraída', 'm', 1.5, 4, 0.1), optionalDefault: 3.2 },
       { ...number('stageOverlap', 'Solape mínimo entre etapas', 'mm', 300, 1500, 10), optionalDefault: 400 },
@@ -204,7 +205,7 @@ function readValue(field, input) {
       throw new Error(`${label} debe estar entre ${displayNumber(field.min)} y ${displayNumber(field.max)}${unit}.`);
     }
     const ticks = (numeric - field.min) / field.step;
-    if (Math.abs(ticks - Math.round(ticks)) > 1e-7) {
+    if (!field.continuous && Math.abs(ticks - Math.round(ticks)) > 1e-7) {
       throw new Error(`El incremento de «${label}» es ${displayNumber(field.step)}${unit}.`);
     }
     return numeric;

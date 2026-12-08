@@ -95,7 +95,8 @@ export function buildFrame(parts, p, g, m) {
         [-direction, upper, direction, middle + 0.029, 0.0145],
       ];
     // Los planos de bastidor del mástil telescópico quedan libres para las etapas y los cables.
-    for (const face of g.telescopic ? ['left', 'right'] : ['left', 'right', 'rear']) {
+    // La cara derecha (+X) del mástil telescópico es la de acceso: queda sin diagonales para el paso.
+    for (const face of g.telescopic ? ['left'] : ['left', 'right', 'rear']) {
       const rear = face === 'rear',
         side = face === 'left' ? -1 : 1;
       const span = rear ? postX : postZ;
@@ -158,11 +159,30 @@ export function buildFrame(parts, p, g, m) {
     }
   }
   if (!g.telescopic) buildLadder(parts, g, p.moduleLength, count, m);
+  if (g.access) buildAccessStep(parts, g, m);
   for (const sx of signs)
     for (const sz of signs) {
       caster(parts, sx * postX, sz * postZ, wheelRadius, g.start - 0.1, m, g.telescopic);
       if (p.outriggers) stabilizer(parts, sx, sz, g, p.outriggerLength / 1000, m);
     }
+}
+
+// Estribo exterior a media altura entre el suelo y el piso bajo, atornillado al larguero del chasis.
+function buildAccessStep(parts, g, m) {
+  const { stepY, stepInner, stepOuter, stepHalf } = g.access;
+  const tread = 0.004,
+    tube = 0.03;
+  const under = stepY - tread;
+  const out = Math.sign(stepOuter - stepInner);
+  parts.box(V((stepInner + stepOuter) / 2, stepY - tread / 2, 0), V(Math.abs(stepInner - stepOuter), tread, 2 * stepHalf),
+    m.deck, 'Peldaño de estribo de acceso');
+  for (const s of signs) {
+    const z = s * (stepHalf - 0.06);
+    parts.beam('Ménsula de estribo', V(stepOuter, under - tube / 2, z), V(stepInner, under - tube / 2, z),
+      tube, tube, 0.002, m.chassis, V(0, 0, 1));
+    parts.beam('Soporte de estribo', V(stepInner + out * tube / 2, g.start - 0.1, z), V(stepInner + out * tube / 2, under - tube, z),
+      tube, tube, 0.002, m.chassis);
+  }
 }
 
 function buildLadder(parts, g, moduleLength, count, m) {
@@ -262,7 +282,8 @@ function stabilizer(parts, sx, sz, g, length, m) {
   parts.cylinder(V(x - 0.066, g.start + 0.058, z), V(x + 0.066, g.start + 0.058, z), 0.008, m.chassis);
 }
 
-export function buildPlatform(parts, g, m) {
+// «gate» recibe las dos barras del lado de acceso, que giran en su plano para abrir el paso.
+export function buildPlatform(parts, g, m, gate) {
   const x = g.pw / 2,
     z = g.pd / 2,
     guard = g.guard,
@@ -320,6 +341,18 @@ export function buildPlatform(parts, g, m) {
     for (const y of [guard * 0.52, guard - tube / 2]) {
       const top = y > guard * 0.8,
         d = top ? tube : 0.026;
+      if (s === g.accessSide && gate) {
+        // La barra superior abisagra en el poste trasero y la intermedia en el delantero:
+        // al abrir quedan verticales, cada una junto a su poste, sin barrer el interior del piso.
+        const side = top ? -1 : 1;
+        const bar = gate[top ? 0 : 1];
+        bar.hinge = V(s * px, y, side * (pz - tube / 2 - d / 2));
+        bar.turn = side;
+        bar.parts.beam('Barra abatible de portillo', V(s * px, y, -pz + tube / 2), V(s * px, y, pz - tube / 2),
+          d, d, 0.002, railMaterial);
+        bar.parts.cylinder(bar.hinge.clone().setX(s * px - d / 2 - 0.004), bar.hinge.clone().setX(s * px + d / 2 + 0.004),
+          0.007, m.ochre);
+      } else
       parts.beam(
         'Baranda longitudinal',
         V(s * px, y, -pz + tube / 2),

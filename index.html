@@ -100,7 +100,9 @@
                 <button role="tab" id="tab-model" aria-controls="model-content" aria-selected="true">
                   <span data-icon="cube"></span>Modelo 3D</button
                 ><button role="tab" id="tab-bom" aria-controls="bom-content" aria-selected="false">
-                  <span data-icon="list"></span>Materiales
+                  <span data-icon="list"></span>Materiales</button
+                ><button role="tab" id="tab-plans" aria-controls="plans-content" aria-selected="false">
+                  <span data-icon="plans"></span>Planos
                 </button>
               </div>
               <div class="view-actions">
@@ -120,6 +122,26 @@
                   <span data-icon="full" data-size="17"></span>
                 </button>
               </div>
+            </div>
+            <div class="height-bar" id="height-bar" role="group" aria-labelledby="height-label">
+              <div class="height-title">
+                <label id="height-label" for="height-number">Altura de elevación</label>
+                <small>Altura extendida del mástil · 4 a 10 m</small>
+              </div>
+              <input id="height-range" type="range" min="4" max="10" step="0.01" aria-label="Altura de elevación en metros" />
+              <div class="num height-num">
+                <input id="height-number" type="number" min="4" max="10" step="any" inputmode="decimal" aria-label="Altura de elevación en m" />
+                <span>m</span>
+              </div>
+              <div class="height-quick" role="group" aria-label="Alturas rápidas">
+                <button type="button" data-height="4" aria-pressed="false">4 m</button
+                ><button type="button" data-height="8" aria-pressed="false">8 m</button
+                ><button type="button" data-height="10" aria-pressed="false">10 m</button>
+              </div>
+              <button type="button" id="height-restore" class="btn height-restore" title="Volver al diseño base del preset">
+                <span data-icon="rotate" data-size="14"></span>Restaurar base
+              </button>
+              <p id="height-note" role="status"></p>
             </div>
             <div id="model-content" role="tabpanel" aria-labelledby="tab-model">
               <div class="stage">
@@ -248,8 +270,36 @@
                   aria-label="Posición de la plataforma"
                 /><output id="travel-height" for="travel">— m</output>
               </div>
+              <div class="sequence" id="sequence" role="group" aria-label="Secuencia con personas">
+                <button
+                  type="button"
+                  id="seq-play"
+                  class="btn btn-dark"
+                  title="Reproducir secuencia: subir personas → elevar → bajar → descender personas"
+                  aria-label="Reproducir secuencia: subir personas → elevar → bajar → descender personas"
+                >
+                  <span data-icon="people" data-size="15"></span><span id="seq-play-text">Reproducir secuencia</span>
+                </button>
+                <button type="button" id="seq-reset" class="btn" disabled title="Volver al inicio de la secuencia">
+                  <span data-icon="rotate" data-size="14"></span>Reiniciar
+                </button>
+                <ol id="seq-phases" aria-label="Fases de la secuencia"></ol>
+                <span id="seq-status" role="status"></span>
+              </div>
             </div>
             <div id="bom-content" hidden role="tabpanel" aria-labelledby="tab-bom"></div>
+            <div id="plans-content" hidden role="tabpanel" aria-labelledby="tab-plans">
+              <div class="plans-bar">
+                <div class="plans-sheets" id="plans-sheets" role="radiogroup" aria-label="Lámina"></div>
+                <div class="plans-downloads">
+                  <button type="button" class="btn" id="plans-svg"><span data-icon="download" data-size="14"></span>SVG de esta lámina</button>
+                  <button type="button" class="btn btn-dark" id="plans-pdf"><span data-icon="download" data-size="14"></span>PDF · todas las láminas</button>
+                  <button type="button" class="btn" id="plans-csv"><span data-icon="list" data-size="14"></span>Lista de materiales CSV</button>
+                </div>
+              </div>
+              <p class="plans-note" id="plans-note"></p>
+              <div class="plans-sheet" id="plans-sheet" tabindex="0" aria-label="Lámina de planos"></div>
+            </div>
           </section>
           <section class="results" aria-labelledby="results-title">
             <div class="result-head">
