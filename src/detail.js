@@ -2,7 +2,7 @@ import { icon } from './icons.js';
 
 export function createDetail(viewer, stage) {
   const ui = document.createElement('div');
-  ui.className = 'sheave-detail';
+  ui.className = 'sheave-detail is-folded';
   ui.innerHTML = `
     <article class="sheave-card" aria-label="Detalle de la polea de cabeza">
       <div class="sheave-caption"><span>Polea de cabeza</span><button type="button" class="sheave-hide" title="Ocultar detalle" aria-label="Ocultar detalle">${icon('minus', 13)}</button></div>

@@ -65,6 +65,10 @@ function validateGLB(glb) {
 }
 
 async function verifyBaseCriteria(page) {
+  for (const id of ['open-config', 'toggle-height', 'toggle-simulation', 'toggle-results']) {
+    assert.equal(await page.locator('#' + id).getAttribute('aria-expanded'), 'false', `El panel de ${id} debe empezar cerrado`);
+  }
+  await page.locator('#toggle-results').click();
   assert.ok(await page.getByRole('heading', { name: 'Criterios de diseño' }).isVisible());
   const expected = {
     cable: 'ok', power: 'ok', stability: 'ok', pulley: 'amber', drum: 'ok',
@@ -76,10 +80,51 @@ async function verifyBaseCriteria(page) {
     assert.equal(await card.getAttribute('data-state'), state, `Estado incorrecto para ${key}`);
   }
   assert.equal(await page.locator('#design-status').getAttribute('data-state'), 'amber');
+  await page.locator('#toggle-results').click();
+}
+
+async function verifyExpandedStart(page) {
+  const panel = page.locator('#view-panel');
+  assert.ok(await panel.evaluate((el) => el.classList.contains('expanded') && !document.fullscreenElement));
+  const { width, height } = page.viewportSize();
+  assert.deepEqual(await panel.boundingBox(), { x: 0, y: 0, width, height }, 'El visor inicial debe ocupar toda la ventana');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Desbordamiento horizontal al iniciar');
+  assert.ok(await panel.getByRole('img', { name: 'BIMTERRA' }).isVisible());
+  await verifyBaseCriteria(page);
+  for (const [id, selector] of [['toggle-height', '#height-bar'], ['toggle-simulation', '#simulation-controls']]) {
+    const button = panel.locator('#' + id);
+    await button.click();
+    assert.ok(await panel.locator(selector).isVisible());
+    await button.click();
+    assert.ok(await panel.locator(selector).isHidden());
+  }
+  const config = page.locator('#config');
+  assert.equal(await config.count(), 1);
+  const trigger = panel.locator('#view-config');
+  assert.ok(await config.isHidden());
+  assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+  await trigger.click();
+  assert.equal(await trigger.getAttribute('aria-expanded'), 'true');
+  await config.locator('#preset').click({ trial: true });
+  await config.locator('#close-config').click();
+  assert.ok(await config.isHidden());
+  assert.ok(await panel.evaluate((el) => el.classList.contains('expanded')), 'Parámetros debe conservar el visor ampliado');
+  await panel.locator('#fullscreen').click();
+  assert.ok(await panel.evaluate((el) => !el.classList.contains('expanded') && !document.fullscreenElement));
+  assert.ok(await trigger.isHidden());
+  assert.ok(await page.locator('.site-nav').getByRole('img', { name: 'BIMTERRA' }).isVisible());
+  await page.locator('#open-config').click({ trial: true });
+}
+
+async function openModelControls(page) {
+  await page.locator('#toggle-height').click();
+  await page.locator('#toggle-simulation').click();
+  await page.locator('[data-tool="tag"]').click();
 }
 
 async function desktopChecks(page) {
   assert.equal(await page.locator('#preset option:checked').textContent(), 'Rev J · configuración base');
+  await page.locator('.sheave-toggle').click();
   await page.locator('.sheave-preview').click();
   assert.ok(await page.locator('.sheave-dialog').isVisible());
   assert.match(await page.locator('.sheave-spec').textContent(), /Cable Ø 10 mm/);
@@ -120,6 +165,7 @@ async function desktopChecks(page) {
       await button.click();
     }
   }
+  await page.locator('#open-config').click();
   await page.locator('#qa-status').click();
   assert.match(await page.locator('#dialog-title').textContent(), /Integridad del modelo/i);
   await page.locator('#close-dialog').click();
@@ -245,6 +291,8 @@ const frames = (page) => page.evaluate(() => new Promise((done) => requestAnimat
 
 // Selector de altura: deslizador, campo numérico continuo, botones rápidos y restauración del preset.
 async function heightChecks(page, { mobile = false } = {}) {
+  await openModelControls(page);
+  await page.locator('#toggle-results').click();
   const field = page.locator('#height-number'),
     range = page.locator('#height-range'),
     note = page.locator('#height-note');
@@ -484,12 +532,16 @@ async function sequenceChecks(page) {
   assert.ok(await reset.isDisabled());
   assert.equal(await status.textContent(), 'Lista para reproducir');
   // En la torre fija no hay acceso: el control lo explica y queda deshabilitado.
-  await page.locator('summary').filter({ hasText: 'Geometría del mástil' }).evaluate((summary) => { summary.parentElement.open = true; });
+  await page.locator('#open-config').click();
+  const geometry = page.locator('summary').filter({ hasText: 'Geometría del mástil' });
+  await geometry.click();
   await page.locator('#param-mastMode').selectOption('fixed');
   assert.ok(await play.isDisabled());
   assert.match(await status.textContent(), /necesita el mástil telescópico/);
   await page.locator('#param-mastMode').selectOption('telescopic');
   assert.ok(!(await play.isDisabled()));
+  await geometry.click();
+  await page.locator('#close-config').click();
   await page.locator('#height-restore').click();
   await page.locator('#playback-rate').selectOption('5');
   console.log('Escritorio · secuencia completa: fases en orden, pausa, pies sobre el piso, portillo, reinicio y salida verificados');
@@ -661,6 +713,7 @@ async function viewerChecks(page) {
   );
 
   // Espacio pausa el izaje para que la geometría quede quieta durante la inspección.
+  await canvas.focus();
   await page.keyboard.press('Space');
   assert.equal(await page.locator('#play-state').textContent(), 'En pausa');
   const home = await viewerState(page);
@@ -1007,7 +1060,7 @@ async function mobileChecks(page) {
   await page.waitForFunction((before) => scrollY > before + 10, rest);
   assert.equal(await page.locator('#view-name').textContent(), 'Isométrica');
   await client.detach();
-  console.log('Móvil · panel inferior, preset, órbita, toque de selección, pellizco y dos dedos verificados');
+  console.log('Móvil · panel de parámetros, preset, órbita, toque de selección, pellizco y dos dedos verificados');
 }
 
 function collectErrors(page) {
@@ -1024,6 +1077,7 @@ function collectErrors(page) {
 
 // Capturas de la secuencia (preset Rev J a 10 m) y de la pestaña Planos.
 async function moreCaptures(page, name, mobile) {
+  await openModelControls(page);
   const shot = async (file) => {
     await settle(page);
     await page.mouse.move(2, 2);
@@ -1112,7 +1166,7 @@ async function fileChecks(browser) {
     await waitForModel(page);
     await twoPeopleOnDeck(page, 'Al abrir Rev J desde file://', { screen: true });
     await qa(page, 'Rev J desde file://');
-    await verifyBaseCriteria(page);
+    await verifyExpandedStart(page);
     await page.locator('#views').click();
     await page.locator('[data-view="front"]').click();
     assert.equal(await page.locator('#view-name').textContent(), 'Frente');
@@ -1136,6 +1190,7 @@ async function fileChecks(browser) {
     // Altura, secuencia y planos también funcionan desde el paquete local, sin servidor.
     await page.keyboard.press('s');
     await page.keyboard.press('Escape');
+    await openModelControls(page);
     await page.locator('[data-height="8"]').click();
     assert.deepEqual(await page.evaluate(() => {
       const p = window.mastilLab.params();
@@ -1210,7 +1265,7 @@ try {
       await waitForModel(page);
       await twoPeopleOnDeck(page, `Al abrir Rev J ${width}×${height}`, { screen: true });
       await qa(page, `Rev J ${width}×${height}`);
-      await verifyBaseCriteria(page);
+      await verifyExpandedStart(page);
       assert.ok(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
         'Desbordamiento horizontal'

@@ -58,7 +58,7 @@ export function buildControls(change) {
   $('preset').querySelector('[value=custom]').disabled = true;
   $('fields').innerHTML = GROUPS.map(
     ({ id, label, fields }) =>
-      `<details name="param-groups" class="param-group" ${id === 'mast' ? 'open' : ''}>
+      `<details class="param-group">
         <summary>
           ${icon(({ stability: 'base', criteria: 'chart' })[id] || id, 16)}<span>${label}</span>${id === 'finish' ? '<i id="color-dot"></i>' : ''}
           <span class="chev">${icon('down', 13)}</span>
@@ -329,7 +329,7 @@ export function showGuide() {
     [
       'sliders',
       'Configura el elevador',
-      'Selecciona un preset y abre un grupo de parámetros. El modelo, los resultados y los materiales se actualizan al editar una medida.',
+      'Pulsa «Parámetros», selecciona un preset y abre un grupo. El modelo, los resultados y los materiales se actualizan al editar una medida.',
     ],
     [
       'orbit',
@@ -344,17 +344,17 @@ export function showGuide() {
     [
       'play',
       'Mueve la plataforma',
-      'Pausa o reproduce el izaje a ×1, ×5 o ×10. El multiplicador solo afecta a la reproducción. Arrastra el control de recorrido para inspeccionar una posición. En modo telescópico la torre arranca retraída y sus etapas salen a la vez que sube el piso. La cota del piso se mide desde el suelo.',
+      'Abre «Simulación» para pausar o reproducir el izaje a ×1, ×5 o ×10. El multiplicador solo afecta a la reproducción. Arrastra el control de recorrido para inspeccionar una posición. En modo telescópico la torre arranca retraída y sus etapas salen a la vez que sube el piso. La cota del piso se mide desde el suelo.',
     ],
     [
       'mast',
       'Elige la altura de elevación',
-      'La barra superior del visor fija la altura extendida del mástil (tope de la torre sobre su base) con cualquier valor entre 4 y 10 m: deslizador, campo numérico o los botones 4, 8 y 10 m. La torre se dimensiona sola: el menor número de etapas que se recoge dentro de la altura retraída del diseño base y, para ese número, la menor altura retraída que respeta el solape. Modelo, simulación, cálculo y planos cambian a la vez. «Restaurar base» vuelve al preset.',
+      'Abre «Altura» en la franja inferior del visor para fijar la altura extendida del mástil (tope de la torre sobre su base) con cualquier valor entre 4 y 10 m: deslizador, campo numérico o los botones 4, 8 y 10 m. La torre se dimensiona sola: el menor número de etapas que se recoge dentro de la altura retraída del diseño base y, para ese número, la menor altura retraída que respeta el solape. Modelo, simulación, cálculo y planos cambian a la vez. «Restaurar base» vuelve al preset.',
     ],
     [
       'people',
       'Reproduce la secuencia con personas',
-      '«Reproducir secuencia» muestra dos figuras que suben por el estribo y el portillo, la plataforma que se eleva y baja con ellas, y el descenso. Puedes pausar, continuar y reiniciar; el indicador marca la fase. El izaje usa el multiplicador ×1, ×5 o ×10; las personas caminan a velocidad real. Mover el control de recorrido o el botón de izaje termina la secuencia.',
+      'En «Simulación», «Reproducir secuencia» muestra dos figuras que suben por el estribo y el portillo, la plataforma que se eleva y baja con ellas, y el descenso. Puedes pausar, continuar y reiniciar; el indicador marca la fase. El izaje usa el multiplicador ×1, ×5 o ×10; las personas caminan a velocidad real. Mover el control de recorrido o el botón de izaje termina la secuencia.',
     ],
     [
       'plans',
@@ -364,7 +364,7 @@ export function showGuide() {
     [
       'chart',
       'Consulta el cálculo',
-      'Las tarjetas comparan los resultados con los criterios orientativos de Parámetros. «Ver cálculo» muestra las magnitudes y sus supuestos. «Integridad del modelo» comprueba la geometría y el recorrido.',
+      'Abre «Criterios de diseño» para ver las tarjetas que comparan los resultados con los criterios orientativos de Parámetros. «Ver cálculo» muestra las magnitudes y sus supuestos. «Integridad del modelo» comprueba la geometría y el recorrido.',
     ],
     [
       'download',
@@ -374,7 +374,11 @@ export function showGuide() {
   ];
   showDialog(
     'Guía de uso',
-    guide
+    `<section class="guide-project">
+      <p class="eyebrow"><i></i> ESTUDIO DE ELEVACIÓN</p>
+      <p>Diseñador paramétrico de andamio elevador móvil.</p>
+      <small>Ingeniería paramétrica · Luis Viera (LV) · Ing. mecánico · Ecuador</small>
+    </section>` + guide
       .map(([i, t, d]) => `<div class="guide-item">${icon(i)}<div><b>${t}</b><p>${d}</p></div></div>`)
       .join('')
   );

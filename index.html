@@ -21,58 +21,47 @@
     <header class="site-nav">
       <div class="nav-inside">
         <div class="brand">
-          <img src="./src/mark.svg" alt="" width="35" height="35" /><span>Mástil <b>Lab</b></span>
+          <img src="./src/mark.svg" alt="Mástil Lab" width="28" height="28" /><span aria-hidden="true">Mástil <b>Lab</b></span>
         </div>
-        <span class="nav-divider"></span><span class="brand-descriptor">Ingeniería paramétrica</span>
-        <div class="nav-right">
-          <button class="guide-link" id="guide" aria-label="Guía de uso">
+        <span class="nav-divider"></span>
+        <h1>Elevador de mástil</h1>
+        <div class="actions">
+          <button class="guide-link" id="guide" aria-label="Guía de uso" title="Guía de uso">
             <span data-icon="book"></span><span>Guía de uso</span>
           </button>
-          <span class="nav-divider"></span>
-          <div class="avatar">LV</div>
-          <div class="author"><strong>Luis Viera</strong><small>Ing. mecánico · Ecuador</small></div>
+          <button id="import" class="btn" aria-label="Importar" title="Importar"><span data-icon="upload"></span><span>Importar</span></button>
+          <input type="file" accept="application/json,.json" id="import-file" hidden />
+          <div class="menu-wrap">
+            <button class="btn" id="export" aria-label="Exportar" title="Exportar" aria-expanded="false" aria-controls="export-menu">
+              <span data-icon="download"></span><span>Exportar</span>
+            </button>
+            <div class="popover" id="export-menu" hidden>
+              <button data-export="json"><span data-icon="document"></span>Parámetros JSON</button>
+              <button data-export="csv"><span data-icon="list"></span>Materiales CSV</button>
+              <button data-export="glb"><span data-icon="cube"></span>Modelo GLB</button>
+            </div>
+          </div>
+          <button id="open-config" aria-controls="config" aria-expanded="false" aria-label="Parámetros" title="Parámetros" class="btn btn-dark">
+            <span data-icon="sliders"></span><span>Parámetros</span>
+          </button>
+          <img class="bimterra-logo" src="./src/logo-bimterra.png" alt="BIMTERRA" width="2044" height="327" />
         </div>
       </div>
     </header>
     <main class="page">
-      <div class="intro">
-        <div>
-          <p class="eyebrow"><i></i> ESTUDIO DE ELEVACIÓN</p>
-          <h1>Elevador de mástil</h1>
-          <p class="subtitle">Diseñador paramétrico de andamio elevador móvil.</p>
-        </div>
-        <div class="actions">
-          <button id="open-config" aria-controls="config" aria-expanded="false" class="btn mobile-only">
-            <span data-icon="sliders"></span>Parámetros
-          </button>
-          <button id="import" class="btn"><span data-icon="upload"></span>Importar</button
-          ><input type="file" accept="application/json,.json" id="import-file" hidden />
-          <div class="menu-wrap">
-            <button class="btn btn-dark" id="export" aria-expanded="false" aria-controls="export-menu">
-              <span data-icon="download"></span>Exportar<span data-icon="down" data-size="14"></span>
-            </button>
-            <div class="popover" id="export-menu" hidden>
-              <button data-export="json"><span data-icon="document"></span>Parámetros JSON</button
-              ><button data-export="csv"><span data-icon="list"></span>Materiales CSV</button
-              ><button data-export="glb"><span data-icon="cube"></span>Modelo GLB</button>
-            </div>
-          </div>
-        </div>
-      </div>
       <div id="startup" hidden role="alert"></div>
       <div class="workspace">
-        <div class="scrim" id="scrim" hidden></div>
-        <aside id="config" class="panel config" aria-label="Configuración del diseño">
+        <aside id="config" class="panel config" hidden aria-label="Configuración del diseño">
           <div class="panel-head">
             <h2><span data-icon="sliders"></span>Parámetros</h2>
             <button
               id="reset"
-              class="icon-btn reset-desktop"
+              class="icon-btn"
               aria-label="Restablecer preset"
               title="Restablecer preset"
             >
               <span data-icon="rotate" data-size="16"></span></button
-            ><button id="close-config" class="icon-btn mobile-only" aria-label="Cerrar parámetros">
+            ><button id="close-config" class="icon-btn" aria-label="Cerrar parámetros">
               <span data-icon="x"></span>
             </button>
           </div>
@@ -106,6 +95,9 @@
                 </button>
               </div>
               <div class="view-actions">
+                <button id="view-config" type="button" class="btn btn-dark" aria-controls="config" aria-expanded="false">
+                  <span data-icon="sliders" data-size="15"></span>Parámetros
+                </button>
                 <div class="menu-wrap">
                   <button class="view-btn" id="views" aria-controls="view-menu" aria-expanded="false">
                     <span data-icon="orbit"></span><span id="view-name">Isométrica</span
@@ -118,30 +110,11 @@
                   </div>
                 </div>
                 <span class="vdivider"></span
-                ><button id="fullscreen" class="icon-btn" aria-label="Ampliar visor" title="Ampliar visor">
-                  <span data-icon="full" data-size="17"></span>
+                ><button id="fullscreen" class="icon-btn" aria-label="Salir de la vista ampliada" title="Salir de la vista ampliada">
+                  <span data-icon="minimize" data-size="17"></span>
                 </button>
+                <img class="bimterra-logo" src="./src/logo-bimterra.png" alt="BIMTERRA" width="2044" height="327" />
               </div>
-            </div>
-            <div class="height-bar" id="height-bar" role="group" aria-labelledby="height-label">
-              <div class="height-title">
-                <label id="height-label" for="height-number">Altura de elevación</label>
-                <small>Altura extendida del mástil · 4 a 10 m</small>
-              </div>
-              <input id="height-range" type="range" min="4" max="10" step="0.01" aria-label="Altura de elevación en metros" />
-              <div class="num height-num">
-                <input id="height-number" type="number" min="4" max="10" step="any" inputmode="decimal" aria-label="Altura de elevación en m" />
-                <span>m</span>
-              </div>
-              <div class="height-quick" role="group" aria-label="Alturas rápidas">
-                <button type="button" data-height="4" aria-pressed="false">4 m</button
-                ><button type="button" data-height="8" aria-pressed="false">8 m</button
-                ><button type="button" data-height="10" aria-pressed="false">10 m</button>
-              </div>
-              <button type="button" id="height-restore" class="btn height-restore" title="Volver al diseño base del preset">
-                <span data-icon="rotate" data-size="14"></span>Restaurar base
-              </button>
-              <p id="height-note" role="status"></p>
             </div>
             <div id="model-content" role="tabpanel" aria-labelledby="tab-model">
               <div class="stage">
@@ -152,7 +125,7 @@
                 <div class="axis" id="axis" aria-hidden="true">
                   <svg viewBox="0 0 52 48"><g id="axis-paths"></g></svg>
                 </div>
-                <div id="annotations" aria-hidden="true">
+                <div id="annotations" aria-hidden="true" hidden>
                   <div class="callout" id="call-mast">
                     <b id="call-mast-title">Mástil telescópico</b><small id="call-mast-val"></small>
                   </div>
@@ -233,7 +206,7 @@
                     data-tool="tag"
                     data-tip="Anotaciones"
                     aria-label="Mostrar anotaciones"
-                    aria-pressed="true"
+                    aria-pressed="false"
                   >
                     <span data-icon="tag" data-size="16"></span></button
                   ><button
@@ -251,41 +224,6 @@
                   </button>
                 </div>
               </div>
-              <div class="playback">
-                <button id="play" class="play" aria-label="Pausar simulación" title="Pausar simulación">
-                  <span data-icon="pause" data-size="17"></span>
-                </button>
-                <div class="play-title">
-                  <strong>Simulación de izaje</strong><span id="play-state">En movimiento</span>
-                </div>
-                <select id="playback-rate" aria-label="Velocidad de simulación" title="Velocidad de simulación">
-                  <option value="1">×1</option><option value="5" selected>×5</option><option value="10">×10</option>
-                </select>
-                <input
-                  id="travel"
-                  type="range"
-                  min="0"
-                  max="1000"
-                  step="1"
-                  aria-label="Posición de la plataforma"
-                /><output id="travel-height" for="travel">— m</output>
-              </div>
-              <div class="sequence" id="sequence" role="group" aria-label="Secuencia con personas">
-                <button
-                  type="button"
-                  id="seq-play"
-                  class="btn btn-dark"
-                  title="Reproducir secuencia: subir personas → elevar → bajar → descender personas"
-                  aria-label="Reproducir secuencia: subir personas → elevar → bajar → descender personas"
-                >
-                  <span data-icon="people" data-size="15"></span><span id="seq-play-text">Reproducir secuencia</span>
-                </button>
-                <button type="button" id="seq-reset" class="btn" disabled title="Volver al reposo: plataforma abajo y personas sobre el piso">
-                  <span data-icon="rotate" data-size="14"></span>Reiniciar
-                </button>
-                <ol id="seq-phases" aria-label="Fases de la secuencia"></ol>
-                <span id="seq-status" role="status"></span>
-              </div>
             </div>
             <div id="bom-content" hidden role="tabpanel" aria-labelledby="tab-bom"></div>
             <div id="plans-content" hidden role="tabpanel" aria-labelledby="tab-plans">
@@ -300,30 +238,100 @@
               <p class="plans-note" id="plans-note"></p>
               <div class="plans-sheet" id="plans-sheet" tabindex="0" aria-label="Lámina de planos"></div>
             </div>
-          </section>
-          <section class="results" aria-labelledby="results-title">
-            <div class="result-head">
-              <div>
-                <h2 id="results-title">Criterios de diseño</h2>
-                <span id="design-status" role="status"></span>
-              </div>
-              <button class="detail-link" id="details">
-                Ver cálculo<span data-icon="arrow" data-size="15"></span>
+            <div class="control-strip" role="group" aria-label="Paneles del visor">
+              <button type="button" id="toggle-height" aria-controls="height-bar" aria-expanded="false">
+                <span data-icon="ruler" data-size="16"></span>Altura<span data-icon="down" data-size="13"></span>
+              </button>
+              <button type="button" id="toggle-simulation" aria-controls="simulation-controls" aria-expanded="false">
+                <span data-icon="play" data-size="15"></span>Simulación<span data-icon="down" data-size="13"></span>
+              </button>
+              <button type="button" id="toggle-results" aria-controls="design-results" aria-expanded="false">
+                <span data-icon="chart" data-size="16"></span>Criterios de diseño<span data-icon="down" data-size="13"></span>
               </button>
             </div>
-            <p class="criteria-note"><span id="criteria-summary"></span> <button id="edit-criteria">Editar umbrales orientativos</button></p>
-            <div id="metrics" class="metrics"></div>
-            <div id="operating-results" class="operating-results"></div>
-            <div id="height-results" class="height-results"></div>
+            <div class="control-panels">
+              <div class="height-bar" id="height-bar" hidden role="group" aria-labelledby="height-label">
+                <div class="height-title">
+                  <label id="height-label" for="height-number">Altura de elevación</label>
+                  <small>Altura extendida del mástil · 4 a 10 m</small>
+                </div>
+                <input id="height-range" type="range" min="4" max="10" step="0.01" aria-label="Altura de elevación en metros" />
+                <div class="num height-num">
+                  <input id="height-number" type="number" min="4" max="10" step="any" inputmode="decimal" aria-label="Altura de elevación en m" />
+                  <span>m</span>
+                </div>
+                <div class="height-quick" role="group" aria-label="Alturas rápidas">
+                  <button type="button" data-height="4" aria-pressed="false">4 m</button
+                  ><button type="button" data-height="8" aria-pressed="false">8 m</button
+                  ><button type="button" data-height="10" aria-pressed="false">10 m</button>
+                </div>
+                <button type="button" id="height-restore" class="btn height-restore" title="Volver al diseño base del preset">
+                  <span data-icon="rotate" data-size="14"></span>Restaurar base
+                </button>
+                <p id="height-note" role="status"></p>
+              </div>
+              <div id="simulation-controls" hidden>
+                <div class="playback">
+                  <button id="play" class="play" aria-label="Pausar simulación" title="Pausar simulación">
+                    <span data-icon="pause" data-size="17"></span>
+                  </button>
+                  <div class="play-title">
+                    <strong>Simulación de izaje</strong><span id="play-state">En movimiento</span>
+                  </div>
+                  <select id="playback-rate" aria-label="Velocidad de simulación" title="Velocidad de simulación">
+                    <option value="1">×1</option><option value="5" selected>×5</option><option value="10">×10</option>
+                  </select>
+                  <input
+                    id="travel"
+                    type="range"
+                    min="0"
+                    max="1000"
+                    step="1"
+                    aria-label="Posición de la plataforma"
+                  /><output id="travel-height" for="travel">— m</output>
+                </div>
+                <div class="sequence" id="sequence" role="group" aria-label="Secuencia con personas">
+                  <button
+                    type="button"
+                    id="seq-play"
+                    class="btn btn-dark"
+                    title="Reproducir secuencia: subir personas → elevar → bajar → descender personas"
+                    aria-label="Reproducir secuencia: subir personas → elevar → bajar → descender personas"
+                  >
+                    <span data-icon="people" data-size="15"></span><span id="seq-play-text">Reproducir secuencia</span>
+                  </button>
+                  <button type="button" id="seq-reset" class="btn" disabled title="Volver al reposo: plataforma abajo y personas sobre el piso">
+                    <span data-icon="rotate" data-size="14"></span>Reiniciar
+                  </button>
+                  <ol id="seq-phases" aria-label="Fases de la secuencia"></ol>
+                  <span id="seq-status" role="status"></span>
+                </div>
+              </div>
+              <section id="design-results" class="results" hidden aria-labelledby="results-title">
+                <div class="result-head">
+                  <div>
+                    <h2 id="results-title">Criterios de diseño</h2>
+                    <span id="design-status" role="status"></span>
+                  </div>
+                  <button class="detail-link" id="details">
+                    Ver cálculo<span data-icon="arrow" data-size="15"></span>
+                  </button>
+                </div>
+                <p class="criteria-note"><span id="criteria-summary"></span> <button id="edit-criteria">Editar umbrales orientativos</button></p>
+                <div id="metrics" class="metrics"></div>
+                <div id="operating-results" class="operating-results"></div>
+                <div id="height-results" class="height-results"></div>
+                <footer>
+                  <span
+                    ><span data-icon="info" data-size="15"></span>Diseño conceptual. Requiere validación de un
+                    profesional antes de su fabricación o uso.</span
+                  ><span class="footer-units">SISTEMA INTERNACIONAL · SI</span>
+                </footer>
+              </section>
+            </div>
           </section>
         </div>
       </div>
-      <footer>
-        <span
-          ><span data-icon="info" data-size="15"></span>Diseño conceptual. Requiere validación de un
-          profesional antes de su fabricación o uso.</span
-        ><span class="footer-units">SISTEMA INTERNACIONAL · SI</span>
-      </footer>
     </main>
     <dialog id="dialog" aria-labelledby="dialog-title">
       <div class="dialog-head">
@@ -338,6 +346,8 @@
     <div id="toast" role="status" hidden></div>
     <noscript>Activa JavaScript para utilizar el diseñador paramétrico.</noscript>
     <script>
+      const initialPanel = document.getElementById('view-panel');
+      initialPanel.classList.add('expanded');
       const entry = document.createElement('script');
       if (location.protocol === 'file:') {
         entry.src = './src/offline/mastil.js';
@@ -346,6 +356,7 @@
         entry.src = './src/main.js';
       }
       entry.onerror = () => {
+        initialPanel.classList.remove('expanded');
         const message = document.getElementById('startup');
         message.hidden = false;
         message.textContent =

@@ -38,7 +38,9 @@ let preset = 'revj',
   basePreset = 'revj',
   direction = 1;
 let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-let drawerTrigger;
+let configTrigger;
+const viewPanel = $('view-panel');
+const configHome = $('config').parentElement;
 let tab = 'model',
   onModelTab = true,
   playbackRate = Number($('playback-rate').value),
@@ -376,21 +378,32 @@ function closeMenus() {
   }
 }
 
-function openDrawer(open, trigger = $('open-config')) {
-  $('config').classList.toggle('is-open', open);
-  $('scrim').hidden = !open;
-  $('open-config').setAttribute('aria-expanded', String(open));
+function syncViewMode() {
+  const expanded = viewPanel.matches('.expanded, :fullscreen');
+  // La Fullscreen API solo muestra los descendientes del elemento ampliado.
+  const home = expanded ? viewPanel : configHome;
+  if ($('config').parentElement !== home) home.prepend($('config'));
+  document.querySelector('.site-nav').inert = expanded;
+  const button = $('fullscreen');
+  button.title = expanded ? 'Salir de la vista ampliada' : 'Ampliar visor';
+  button.setAttribute('aria-label', button.title);
+  button.innerHTML = icon(expanded ? 'minimize' : 'full', 17);
+}
+
+function setExpanded(expanded) {
+  viewPanel.classList.toggle('expanded', expanded);
+  syncViewMode();
+}
+
+function setConfigOpen(open, trigger) {
+  $('config').hidden = !open;
+  for (const button of [$('open-config'), $('view-config')]) button.setAttribute('aria-expanded', String(open));
   if (open) {
-    drawerTrigger = trigger;
-    $('config').setAttribute('role', 'dialog');
-    $('config').setAttribute('aria-modal', 'true');
-    document.body.style.overflow = 'hidden';
+    configTrigger = trigger;
     $('close-config').focus();
   } else {
-    $('config').removeAttribute('role');
-    $('config').removeAttribute('aria-modal');
-    document.body.style.overflow = '';
-    drawerTrigger?.focus({ preventScroll: true });
+    const fallback = viewPanel.matches('.expanded, :fullscreen') ? $('view-config') : $('open-config');
+    (configTrigger?.checkVisibility() && !configTrigger.closest('[inert]') ? configTrigger : fallback).focus();
   }
 }
 
@@ -403,7 +416,9 @@ function setTab(name) {
     $('tab-' + id).setAttribute('aria-selected', String(id === name));
     $(id + '-content').hidden = id !== name;
   }
-  $('views').disabled = $('fullscreen').disabled = !model;
+  $('views').disabled = !model;
+  $('toggle-simulation').hidden = !model;
+  $('simulation-controls').hidden = !model || $('toggle-simulation').getAttribute('aria-expanded') !== 'true';
   closeMenus();
   if (model) viewer.render();
   if (name === 'plans') renderPlans();
@@ -430,17 +445,23 @@ function attachParameterControls() {
       event.clientY <= box.bottom;
     if (!inside) $('dialog').close();
   };
-  $('open-config').onclick = () => openDrawer(true);
+  for (const button of [$('open-config'), $('view-config')]) {
+    button.onclick = () => setConfigOpen($('config').hidden, button);
+  }
   $('edit-criteria').onclick = (event) => {
-    if (matchMedia('(max-width: 900px)').matches) openDrawer(true, event.currentTarget);
+    setConfigOpen(true, event.currentTarget);
     const field = $('param-minCableFS');
     field.closest('details').open = true;
     field.focus();
   };
-  $('close-config').onclick = $('scrim').onclick = () => openDrawer(false);
-  matchMedia('(min-width:901px)').addEventListener('change', (e) => {
-    if (e.matches && $('config').classList.contains('is-open')) openDrawer(false);
-  });
+  $('close-config').onclick = () => setConfigOpen(false);
+  for (const button of document.querySelectorAll('.control-strip button')) {
+    const panel = $(button.getAttribute('aria-controls'));
+    button.onclick = () => {
+      panel.hidden = !panel.hidden;
+      button.setAttribute('aria-expanded', String(!panel.hidden));
+    };
+  }
 }
 
 function attachNavigation() {
@@ -469,23 +490,10 @@ function attachNavigation() {
   document.addEventListener('keydown', (e) => {
     if (document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape') {
-      viewer.clearSelection();
-      closeMenus();
-      if ($('config').classList.contains('is-open')) openDrawer(false);
-      if ($('view-panel').classList.contains('expanded')) $('view-panel').classList.remove('expanded');
-    }
-    if (e.key === 'Tab' && $('config').classList.contains('is-open')) {
-      const focusable = [...$('config').querySelectorAll('button, input, select, summary')]
-        .filter((node) => !node.disabled && node.checkVisibility());
-      const first = focusable[0], last = focusable.at(-1);
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      }
-      if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
+      if (!$('config').hidden && $('config').contains(e.target)) setConfigOpen(false);
+      else if (menus.some(([, menu]) => !$(menu).hidden)) closeMenus();
+      else if (viewer.selected) viewer.clearSelection();
+      else if (viewPanel.classList.contains('expanded')) setExpanded(false);
     }
   });
 }
@@ -499,21 +507,20 @@ function attachViewerControls() {
       $('views').focus();
     }
   };
+  document.addEventListener('fullscreenchange', syncViewMode);
   $('fullscreen').onclick = async () => {
-    const panel = $('view-panel');
     if (document.fullscreenElement) {
       await document.exitFullscreen();
       return;
     }
-    if (panel.classList.contains('expanded')) {
-      panel.classList.remove('expanded');
+    if (viewPanel.classList.contains('expanded')) {
+      setExpanded(false);
       return;
     }
     try {
-      if (panel.requestFullscreen) await panel.requestFullscreen();
-      else panel.classList.add('expanded');
+      await viewPanel.requestFullscreen();
     } catch {
-      panel.classList.add('expanded');
+      setExpanded(true);
     }
   };
   document.querySelector('.canvas-tools').onclick = (e) => {
@@ -664,7 +671,7 @@ function renderPick(item) {
 // Atajos del visor. No actúan mientras se escribe en un campo ni con un diálogo abierto.
 function viewerShortcut(e) {
   if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !onModelTab) return;
-  if (document.querySelector('dialog[open]') || $('config').classList.contains('is-open')) return;
+  if (document.querySelector('dialog[open]') || $('config').contains(e.target)) return;
   const target = e.target;
   if (target.closest?.('input, select, textarea, [contenteditable="true"]')) return;
   const onControl = Boolean(target.closest?.('button, summary, a, [role="tab"]'));
@@ -774,7 +781,9 @@ try {
     viewer.render();
     return report;
   };
+  syncViewMode();
 } catch (error) {
+  setExpanded(false);
   $('startup').hidden = false;
   $('startup').textContent =
     'No se pudo iniciar el visor 3D. Comprueba que WebGL 2 esté disponible. ' + error.message;
