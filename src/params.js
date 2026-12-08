@@ -1,4 +1,5 @@
 import { ASSUMPTIONS } from './assumptions.js';
+import { mastLayout } from './telescopic.js';
 
 // Longitudes del mástil en m, dimensiones de componentes en mm y masas en kg.
 const number = (key, label, unit, min, max, step) => ({ key, label, type: 'number', unit, min, max, step });
@@ -18,11 +19,14 @@ export const GROUPS = [
     id: 'mast',
     label: 'Geometría del mástil',
     fields: [
-      { ...select('mastType', 'Tipo de mástil', [
-        ['modular', 'Torre modular fija'],
-        ['sliding', 'Pórticos deslizantes'],
-      ]), optionalDefault: 'modular' },
-      number('mastHeight', 'Altura del mástil', 'm', 4, 12, 0.5),
+      select('mastMode', 'Modo de mástil', [
+        ['telescopic', 'Telescópico'],
+        ['fixed', 'Torre fija'],
+      ]),
+      number('mastHeight', 'Altura extendida del mástil', 'm', 4, 12, 0.5),
+      { ...number('stageCount', 'Número de etapas', '', 2, 5, 1), optionalDefault: 4 },
+      { ...number('retractedHeight', 'Altura retraída', 'm', 1.5, 4, 0.1), optionalDefault: 3.2 },
+      { ...number('stageOverlap', 'Solape mínimo entre etapas', 'mm', 300, 1500, 10), optionalDefault: 400 },
       number('moduleLength', 'Longitud de módulo', 'm', 1, 3, 0.5),
     ],
   },
@@ -121,6 +125,7 @@ export const DEFAULT_PARAMS = Object.freeze({
   ...Object.fromEntries(GROUPS.flatMap(({ fields }) =>
     fields.filter((field) => Object.hasOwn(field, 'optionalDefault')).map((field) => [field.key, field.optionalDefault])
   )),
+  mastMode: 'telescopic',
   mastHeight: 10,
   moduleLength: 2,
   tubeSize: 80,
@@ -136,8 +141,8 @@ export const DEFAULT_PARAMS = Object.freeze({
   guardHeight: 1100,
   payload: 250,
   cableCount: 4,
-  cableDiameter: 8,
-  reeving: 1,
+  cableDiameter: 10,
+  reeving: 2,
   motorPower: 2.2,
   drumDiameter: 160,
   motorRpm: 1450,
@@ -152,16 +157,18 @@ export const PRESETS = {
     label: 'Estilo video',
     params: {
       ...DEFAULT_PARAMS,
-      mastType: 'sliding',
       mastHeight: 6,
+      stageCount: 3,
+      retractedHeight: 2.6,
       baseWidth: 1500,
       baseDepth: 1600,
       platformWidth: 1300,
       platformDepth: 1020,
       tubeSize: 70,
       wallThickness: 4,
-      cableCount: 2,
-      reeving: 1,
+      cableCount: 4,
+      cableDiameter: 8,
+      reeving: 2,
       showPeople: true,
       color: '#c8402c',
     },
@@ -171,12 +178,16 @@ export const PRESETS = {
     params: {
       ...DEFAULT_PARAMS,
       mastHeight: 4,
+      stageCount: 2,
+      retractedHeight: 2.4,
       moduleLength: 1.5,
       baseWidth: 1100,
       baseDepth: 1250,
       platformWidth: 950,
       platformDepth: 780,
       bracing: 'diagonal',
+      cableDiameter: 8,
+      reeving: 1,
       payload: 150,
       motorPower: 1.5,
       color: '#35699f',
@@ -213,6 +224,10 @@ export function validateParams(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     throw new Error('Se esperaba un objeto de parámetros.');
   }
+  // Los archivos anteriores al modo telescópico describen torres fijas, salvo los de pórticos deslizantes.
+  if (!Object.hasOwn(input, 'mastMode')) {
+    input = { ...input, mastMode: input.mastType === 'sliding' ? 'telescopic' : 'fixed' };
+  }
   const params = {};
   for (const { fields } of GROUPS) {
     for (const field of fields) {
@@ -229,6 +244,19 @@ export function validateParams(input) {
   }
   if (params.platformDepth > params.baseDepth - 2 * params.tubeSize - 150) {
     throw new Error('El fondo de la plataforma debe dejar espacio para ambos montantes y 150 mm de guías.');
+  }
+  const layout = mastLayout(params);
+  if (layout.telescopic) {
+    const mm = (value) => displayNumber(Math.round(value * 1000));
+    if (layout.stageTravel < layout.minStageTravel - 1e-9) {
+      throw new Error(`La altura extendida debe superar a la retraída en al menos ${displayNumber(layout.minStageTravel)} m por etapa móvil.`);
+    }
+    if (layout.overlap < layout.requiredOverlap - 1e-9) {
+      throw new Error(`Solape insuficiente: ${params.stageCount} etapas de ${displayNumber(params.retractedHeight)} m dejan ${mm(layout.overlap)} mm y se requieren ${mm(layout.requiredOverlap)} mm. Añade etapas, aumenta la altura retraída o reduce la extendida.`);
+    }
+    if (layout.roomM < layout.requiredRoomM - 1e-9) {
+      throw new Error(`Las ${params.stageCount - 1} etapas anidadas necesitan ${mm(layout.requiredRoomM)} mm por lado entre montante y plataforma; hay ${mm(layout.roomM)} mm.`);
+    }
   }
   return params;
 }

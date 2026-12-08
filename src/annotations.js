@@ -93,8 +93,9 @@ export function refreshAnnotations(viewer, lift, p) {
   const base = lift.metrics.mastBaseHeight;
   const leftX = -(p.baseWidth - p.tubeSize) / 2000,
     leftZ = (p.baseDepth - p.tubeSize) / 2000;
-  const sliding = p.mastType === 'sliding';
-  const height = sliding ? lift.deckHeight + lift.metrics.mastHeadAboveDeck - base : p.mastHeight;
+  // La cota sigue a la altura actual de la torre, que crece con el piso en modo telescópico.
+  const sliding = p.mastMode === 'telescopic';
+  const height = lift.towerHeight;
   const top = viewer.project([leftX, base + height, leftZ]),
     bottom = viewer.project([leftX, base, leftZ]);
   const show = w > 670 && top.visible && bottom.visible && bottom.y - top.y > h * 0.4;

@@ -14,6 +14,8 @@ export function palette(color) {
     new THREE.MeshStandardMaterial({ name, color: value, metalness, roughness });
   return {
     paint: metal('Esmalte de la torre', color, 0.23, 0.44),
+    // Las etapas móviles llevan el mismo esmalte, algo más oscuro para distinguirlas de la base.
+    stage: metal('Esmalte de etapas móviles', new THREE.Color(color).multiplyScalar(0.62), 0.23, 0.48),
     chassis: metal('Acero grafito', '#495660', 0.28, 0.51),
     rubber: metal('Banda de rodadura', '#242b2c', 0.08, 0.82),
     steel: metal('Acero galvanizado', '#a9b3b6', 0.5, 0.38),
@@ -74,6 +76,7 @@ export class Parts {
     this.moving = moving;
     this.batches = new Map();
     this.mass = 0;
+    this.offsetY = 0;
     this.massHeightKgM = 0;
   }
 
@@ -148,6 +151,7 @@ export class Parts {
       category: this.moving ? 'plataforma' : 'bastidor',
       mass,
       moving: this.moving,
+      owner: this,
       axes: [dx, dy, dz],
       half: [w / 2, length / 2, d / 2],
     });

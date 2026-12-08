@@ -14,7 +14,7 @@ export function buildFrame(parts, p, g, m) {
       tube,
       0.1,
       0.004,
-      g.sliding ? m.paint : m.chassis
+      g.telescopic ? m.paint : m.chassis
     );
     parts.beam(
       'Testero de chasis',
@@ -37,10 +37,10 @@ export function buildFrame(parts, p, g, m) {
   }
 
   // Los empalmes separan tramos reales. La última pieza recoge el resto de altura.
-  const count = g.sliding ? 1 : Math.ceil(p.mastHeight / p.moduleLength);
+  const count = g.telescopic ? 1 : Math.ceil(p.mastHeight / p.moduleLength);
   for (let i = 0; i < count; i++) {
     const low = start + i * p.moduleLength,
-      high = g.sliding ? top : Math.min(top, low + p.moduleLength);
+      high = g.telescopic ? top : Math.min(top, low + p.moduleLength);
     for (const sx of signs)
       for (const sz of signs) {
         const x = sx * postX,
@@ -84,7 +84,7 @@ export function buildFrame(parts, p, g, m) {
     // Las X se cruzan en planos distintos. Las ramas de una K llegan a una
     // placa común, con dos pasadores separados en altura.
     const direction = i % 2 === 0 ? 1 : -1;
-    const lower = g.sliding ? low + (high - low) * 0.42 : low + 0.13,
+    const lower = low + 0.13,
       upper = high - 0.14,
       middle = (low + high) / 2;
     let branches = [[-direction, lower, direction, upper, 0.01]];
@@ -94,7 +94,8 @@ export function buildFrame(parts, p, g, m) {
         [-direction, lower, direction, middle - 0.029, 0.0145],
         [-direction, upper, direction, middle + 0.029, 0.0145],
       ];
-    for (const face of ['left', 'right', 'rear']) {
+    // Los planos de bastidor del mástil telescópico quedan libres para las etapas y los cables.
+    for (const face of g.telescopic ? ['left', 'right'] : ['left', 'right', 'rear']) {
       const rear = face === 'rear',
         side = face === 'left' ? -1 : 1;
       const span = rear ? postX : postZ;
@@ -108,7 +109,7 @@ export function buildFrame(parts, p, g, m) {
       for (const [fromSide, fromY, toSide, toY, offset] of branches) {
         const a = at(fromSide, fromY, offset),
           b = at(toSide, toY, offset);
-        parts.beam('Diagonal de arriostramiento', a, b, 0.017, 0.036, 0.002, g.sliding ? m.chassis : m.paint, normal);
+        parts.beam('Diagonal de arriostramiento', a, b, 0.017, 0.036, 0.002, m.paint, normal);
         for (const pos of [a, b]) {
           const out = rear ? V(0, 0, -1) : V(side, 0, 0);
           parts.cylinder(
@@ -126,8 +127,8 @@ export function buildFrame(parts, p, g, m) {
   const headerWidth = 0.062,
     yHead = top + 0.032;
   const capDepth = Math.max(halfD, g.headZ + 0.024);
-  // En las guías corredizas la cabecera va por fuera para dejar pasar el marco superior.
-  const capX = g.sliding ? halfW + headerWidth / 2 : postX;
+  // En el mástil telescópico la cabecera va por fuera para dejar pasar las etapas.
+  const capX = g.telescopic ? halfW + headerWidth / 2 : postX;
   for (const s of signs) {
     parts.beam(
       'Larguero de cabecera',
@@ -150,16 +151,16 @@ export function buildFrame(parts, p, g, m) {
     );
   }
 
-  if (g.sliding) {
+  if (g.telescopic) {
     for (const sx of signs) for (const sz of signs) {
       parts.box(V(sx * capX, top - 0.015, sz * postZ), V(headerWidth, 0.03, tube),
         m.chassis, 'Asiento exterior de cabecera');
     }
   }
-  if (!g.sliding) buildLadder(parts, g, p.moduleLength, count, m);
+  if (!g.telescopic) buildLadder(parts, g, p.moduleLength, count, m);
   for (const sx of signs)
     for (const sz of signs) {
-      caster(parts, sx * postX, sz * postZ, wheelRadius, g.start - 0.1, m, g.sliding);
+      caster(parts, sx * postX, sz * postZ, wheelRadius, g.start - 0.1, m, g.telescopic);
       if (p.outriggers) stabilizer(parts, sx, sz, g, p.outriggerLength / 1000, m);
     }
 }
@@ -260,7 +261,7 @@ export function buildPlatform(parts, g, m) {
     guard = g.guard,
     tube = 0.032;
   const toePlate = 0.0025;
-  const railMaterial = g.sliding ? m.chassis : m.bright;
+  const railMaterial = g.telescopic ? m.chassis : m.bright;
   // El nivel de viaje es la superficie superior de la rejilla; coordenadas locales.
   for (const s of signs) {
     parts.beam(
@@ -332,11 +333,10 @@ export function buildPlatform(parts, g, m) {
       );
     }
 
-  if (g.sliding) return;
-  // Patines de guiado hacia los montantes, por encima de los testeros del carro.
+  // Patines de guiado hacia los montantes fijos o hacia la última etapa telescópica.
   for (const sx of signs)
     for (const sz of signs) {
-      const postFace = g.postZ - g.tube / 2,
+      const postFace = g.guideZ - g.guideTube / 2,
         rollerR = 0.03;
       const transferY = -0.105,
         rollerY = -0.135;

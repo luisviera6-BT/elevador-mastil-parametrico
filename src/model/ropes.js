@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { V } from './parts.js';
+import { STAGE_GAP } from '../telescopic.js';
 
 const arcSteps = 12;
 const sides = 8;
@@ -145,27 +146,33 @@ export function buildRopes(parts, platform, ropeGroup, p, g, m) {
     arc(yBase, outer - guideRadius, guideRadius, -Math.PI / 2, 0);
     arc(yHead, g.headZ, r, 0, Math.PI);
     const movingIndices = [];
-    const mountY = g.sliding ? g.footY + 0.085 : 0;
+    // En el mástil telescópico el izaje tira de la primera etapa móvil, en el corredor exterior.
+    const tele = g.telescopic;
+    const mountY = tele ? g.start + g.layout.hoistMount - 0.13 : 0;
     const eyeY = mountY + 0.13;
     let fixedEnd = null;
     if (p.reeving === 2) {
       const mr = g.movingRadius,
-        centerZ = attach - mr;
+        centerZ = tele ? attach + mr : attach - mr;
       const first = points.length;
-      arc(eyeY, centerZ, mr, 0, -Math.PI, true);
+      if (tele) arc(eyeY, centerZ, mr, Math.PI, 2 * Math.PI, true);
+      else arc(eyeY, centerZ, mr, 0, -Math.PI, true);
       for (let i = first; i < points.length; i++) movingIndices.push([i, points[i].y]);
       wheel(platform, x, eyeY, side * centerZ, mr, m, true);
-      if (g.sliding) {
-        const span = centerZ - g.innerZ;
-        platform.box(V(x, mountY - 0.012, side * (g.innerZ + span / 2)),
+      if (tele) {
+        const face = attach - 0.013,
+          span = centerZ - face;
+        platform.box(V(x, eyeY - 0.1, side * (face + span / 2)),
           V(0.061, 0.024, span + 0.04), m.chassis, 'Ménsula de polea móvil');
+      } else {
+        platform.box(V(x, mountY + 0.025, side * centerZ), V(0.102, 0.05, 0.081), m.chassis, 'Anclaje de plataforma');
       }
-      platform.box(V(x, mountY + 0.025, side * centerZ), V(0.102, 0.05, 0.081), m.chassis, 'Anclaje de plataforma');
-      fixedEnd = V(x, yHead - 0.1, side * (centerZ - mr));
+      const endZ = tele ? centerZ + mr : centerZ - mr;
+      fixedEnd = V(x, tele ? yHead - r - 0.04 : yHead - 0.1, side * endZ);
       points.push(fixedEnd.clone());
       parts.box(
-        V(x + 0.047, yHead - 0.1, (side * (g.headZ + centerZ - mr)) / 2),
-        V(0.03, 0.035, Math.abs(g.headZ - centerZ + mr) + 0.034),
+        V(x + 0.047, fixedEnd.y, (side * (g.headZ + endZ)) / 2),
+        V(0.03, 0.035, Math.abs(g.headZ - endZ) + 0.034),
         m.chassis,
         'Brazo de punto muerto'
       );
@@ -181,7 +188,7 @@ export function buildRopes(parts, platform, ropeGroup, p, g, m) {
       for (const sx of signs)
         platform.box(
           V(x + sx * 0.021, mountY + 0.063, side * attach),
-          V(0.013, 0.126, 0.04),
+          V(0.013, 0.126, tele ? 0.022 : 0.04),
           m.steel,
           'Oreja de anclaje'
         );
@@ -211,7 +218,76 @@ export function buildRopes(parts, platform, ropeGroup, p, g, m) {
   return routes;
 }
 
-export function checkRopes(routes) {
+// Cables de cascada 1:1. Cada uno nace en la cabeza de la etapa j − 1, pasa por la polea de
+// la etapa j y levanta el pie de la etapa j + 1; el último levanta la plataforma. Su longitud
+// es fija, de modo que todas las etapas y el piso avanzan a la vez.
+export function buildCascade(bodies, ropeGroup, p, g, m) {
+  const layout = g.layout,
+    links = [];
+  const R = layout.sheaveRadius,
+    last = layout.stages - 1;
+  const laneWidth = (2 * g.drumHalfWidthM) / p.cableCount;
+  for (let j = 1; j <= last; j++) {
+    for (let i = 0; i < p.cableCount; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const x = -g.drumHalfWidthM + (i + 0.5) * laneWidth + (j % 2 ? 0.09 : -0.09);
+      const zUp = layout.corridors[j],
+        zDown = layout.corridors[j + 1],
+        zPlane = layout.planes[j];
+      const from = bodies[j - 1], on = bodies[j], to = bodies[j + 1];
+      const yA = layout.tops[j - 1] - 0.03,
+        yC = layout.tops[j] + R + 0.012;
+      const toPlatform = j === last;
+      const yE = toPlatform ? -0.1 : layout.feet[j + 1] + 0.1;
+      const lug = (parts, y, z, zTo, name) => {
+        parts.box(V(x, y, side * z), V(0.03, 0.05, STAGE_GAP - 0.004), m.steel, name);
+        parts.box(V(x, y, side * (z + zTo) / 2), V(0.02, 0.02, Math.abs(z - zTo)), m.steel);
+      };
+      lug(from, yA, zUp, layout.planes[j - 1], 'Oreja de cable de cascada');
+      lug(to, yE, zDown, toPlatform ? g.pd / 2 - 0.02 : layout.planes[j + 1], 'Oreja de cable de cascada');
+      // Polea estrecha a caballo sobre el travesaño superior de su etapa.
+      on.cylinder(V(x - 0.008, yC, side * zPlane), V(x + 0.008, yC, side * zPlane), R - 0.004, m.chassis);
+      for (const s of signs) {
+        on.cylinder(V(x + s * 0.008, yC, side * zPlane), V(x + s * 0.011, yC, side * zPlane), R + 0.004, m.ochre);
+        on.box(V(x + s * 0.016, (layout.tops[j] + yC) / 2, side * zPlane),
+          V(0.006, yC - layout.tops[j] + 0.02, 0.028), m.steel, 'Soporte de polea de cascada');
+      }
+      on.cylinder(V(x - 0.022, yC, side * zPlane), V(x + 0.022, yC, side * zPlane), 0.006, m.bright);
+      const points = [V(x, yA, side * zUp)];
+      const startIndex = points.length;
+      for (let k = 0; k <= arcSteps; k++) {
+        const a = (Math.PI * k) / arcSteps;
+        points.push(V(x, yC + R * Math.sin(a), side * (zPlane + R * Math.cos(a))));
+      }
+      const arcY = points.map((point) => point.y);
+      points.push(V(x, yE, side * zDown));
+      const line = cableLine(points, (p.cableDiameter / 2000) * 2.2, m.rope);
+      line.mesh.name = `Cable de cascada ${j}.${i + 1}`;
+      ropeGroup.add(line.mesh);
+      const pulley = { center: V(x, yC, side * zPlane), radius: R, start: startIndex, end: startIndex + arcSteps, moving: true };
+      const link = {
+        stage: j,
+        points,
+        pulleys: [pulley],
+        anchor: points[0].clone(),
+        end: points.at(-1).clone(),
+        update() {
+          points[0].y = yA + from.offsetY;
+          for (let k = startIndex; k <= pulley.end; k++) points[k].y = arcY[k] + on.offsetY;
+          points.at(-1).y = yE + to.offsetY;
+          pulley.center.y = yC + on.offsetY;
+          link.anchor.copy(points[0]);
+          link.end.copy(points.at(-1));
+          line.update();
+        },
+      };
+      links.push(link);
+    }
+  }
+  return links;
+}
+
+export function checkRopes(routes, noun = 'recorridos continuos') {
   for (const route of routes) {
     const points = route.points,
       close = 1e-6;
@@ -234,6 +310,6 @@ export function checkRopes(routes) {
   }
   return {
     passed: true,
-    detail: routes.length + ' recorridos continuos, con tangencia comprobada en cada polea.',
+    detail: routes.length + ' ' + noun + ', con tangencia comprobada en cada polea.',
   };
 }

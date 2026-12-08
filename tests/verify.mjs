@@ -67,7 +67,7 @@ function validateGLB(glb) {
 async function verifyBaseCriteria(page) {
   assert.ok(await page.getByRole('heading', { name: 'Criterios de diseño' }).isVisible());
   const expected = {
-    cable: 'ok', power: 'ok', stability: 'ok', pulley: 'ok', drum: 'ok',
+    cable: 'ok', power: 'ok', stability: 'ok', pulley: 'amber', drum: 'ok',
     fleet: 'amber', slenderness: 'amber',
   };
   for (const [key, state] of Object.entries(expected)) {
@@ -82,7 +82,7 @@ async function desktopChecks(page) {
   assert.equal(await page.locator('#preset option:checked').textContent(), 'Rev J · configuración base');
   await page.locator('.sheave-preview').click();
   assert.ok(await page.locator('.sheave-dialog').isVisible());
-  assert.match(await page.locator('.sheave-spec').textContent(), /Cable Ø 8 mm/);
+  assert.match(await page.locator('.sheave-spec').textContent(), /Cable Ø 10 mm/);
   await page.keyboard.press('Escape');
   await page.locator('.sheave-hide').click();
   await page.locator('.sheave-toggle').click();
@@ -162,15 +162,7 @@ async function desktopChecks(page) {
   for (const preset of ['video', 'compact']) {
     await page.locator('#preset').selectOption(preset);
     await qa(page, `Preset ${preset}`);
-    if (preset === 'video') {
-      assert.equal(await page.locator('#param-mastType').inputValue(), 'sliding');
-      assert.ok(await page.locator('#param-moduleLength').isDisabled());
-      await range.fill('1000');
-      await qa(page, 'Pórticos deslizantes extendidos');
-      await page.locator('#tab-bom').click();
-      assert.match(await page.locator('#bom-content').textContent(), /móvil|deslizante/i);
-      await page.locator('#tab-model').click();
-    }
+    if (preset === 'video') await telescopicChecks(page, range);
   }
   await page
     .locator('#import-file')
@@ -180,6 +172,51 @@ async function desktopChecks(page) {
   assert.deepEqual(restored.params, saved.params);
   await qa(page, 'Rev J reimportado');
   console.log('Escritorio · animación, vistas, materiales, cálculos, presets y archivos verificados');
+}
+
+// La torre del preset del video crece con el piso y el cálculo sigue a la altura actual.
+async function telescopicChecks(page, range) {
+  assert.equal(await page.locator('#param-mastMode').inputValue(), 'telescopic');
+  assert.ok(await page.locator('#param-moduleLength').isDisabled());
+  assert.equal(await page.locator('#param-stageCount').inputValue(), '3');
+  const cell = (column, key) => page.locator(`#height-results [data-${column}="${key}"]`).textContent();
+  const ratios = [];
+  for (const [position, tower, label] of [['0', '2,60 m', 'retraído'], ['500', '4,30 m', 'a media altura'], ['1000', '6,00 m', 'extendido']]) {
+    await range.fill(position);
+    assert.equal(await cell('current', 'towerHeightM'), tower, `Altura de torre ${label}`);
+    assert.equal(await cell('critical', 'towerHeightM'), '6,00 m');
+    assert.match(await page.locator('#call-mast-val').textContent(), new RegExp(`^${tower.slice(0, 3)} de 6,0 m · 3 etapas`));
+    ratios.push(Number((await cell('current', 'stabilityRatio')).replace(' ×', '').replace(',', '.')));
+    await qa(page, `Mástil telescópico ${label}`);
+  }
+  assert.ok(ratios[0] > ratios[1] && ratios[1] > ratios[2], 'El vuelco debe empeorar al extender la torre');
+  assert.equal(await cell('current', 'stabilityRatio'), await cell('critical', 'stabilityRatio'));
+  await page.locator('#details').click();
+  const details = await page.locator('#dialog-body').textContent();
+  for (const label of [/Etapas del mástil/, /Carga equivalente en el izaje/, /cable de cascada/i, /H\(f\) = Hᵣ/]) assert.match(details, label);
+  await page.keyboard.press('Escape');
+  await page.locator('#tab-bom').click();
+  assert.match(await page.locator('#bom-content').textContent(), /Montante de etapa telescópica/);
+  assert.match(await page.locator('#bom-content').textContent(), /Cable de cascada/);
+  await page.locator('#tab-model').click();
+  // Validación: una altura extendida sin solape se rechaza y conserva el modelo anterior.
+  await page.locator('summary').filter({ hasText: 'Geometría del mástil' }).click();
+  const stages = page.locator('#param-stageCount');
+  await stages.fill('2');
+  await stages.press('Tab');
+  assert.match(await page.locator('#toast').textContent(), /Solape insuficiente/);
+  assert.equal(await stages.inputValue(), '3');
+  // La torre fija sigue disponible como opción del mismo preset.
+  await page.locator('#param-mastMode').selectOption('fixed');
+  assert.ok(await page.locator('#param-stageCount').isDisabled());
+  assert.ok(!(await page.locator('#param-moduleLength').isDisabled()));
+  await range.fill('0');
+  assert.equal(await cell('current', 'towerHeightM'), '6,00 m');
+  assert.equal(await page.locator('#call-mast-title').textContent(), 'Mástil modular');
+  await qa(page, 'Estilo video con torre fija');
+  await page.locator('#param-mastMode').selectOption('telescopic');
+  assert.equal(await page.locator('#call-mast-title').textContent(), 'Mástil telescópico');
+  await qa(page, 'Estilo video de nuevo telescópico');
 }
 
 async function checkCriteria(page, saved) {
@@ -344,6 +381,17 @@ try {
         'Desbordamiento horizontal'
       );
       if (captureOnly) {
+        // Las capturas muestran el preset del video a media altura, con la torre a medio extender.
+        await page.evaluate(() => {
+          const preset = document.querySelector('#preset');
+          preset.value = 'video';
+          preset.dispatchEvent(new Event('change', { bubbles: true }));
+          const travel = document.querySelector('#travel');
+          travel.value = '500';
+          travel.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await qa(page, `Estilo video a media altura ${width}×${height}`);
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
         await page.screenshot({ path: resolve(root, `docs/captura-${name}.png`) });
       } else if (mobile) await mobileChecks(page);
       else await desktopChecks(page);

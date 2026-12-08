@@ -3,26 +3,38 @@
 import * as THREE from 'three';
 import { Parts, V, overlap, palette } from './parts.js';
 import { buildFrame, buildPlatform } from './frame.js';
-import { buildWinch, buildRopes, checkRopes } from './ropes.js';
+import { buildWinch, buildRopes, buildCascade, checkRopes } from './ropes.js';
 import { addPeople } from './people.js';
-import { buildSlidingStage } from './sliding.js';
+import { buildStage, buildPendant } from './stages.js';
 import { ASSUMPTIONS } from '../assumptions.js';
+import { mastLayout } from '../telescopic.js';
 
 export function buildLift(p) {
   const group = new THREE.Group();
   group.name = 'Elevador de mástil';
+  const layout = mastLayout(p);
+  const telescopic = layout.telescopic;
   const frame = new THREE.Group(),
     carriage = new THREE.Group(),
     ropeGroup = new THREE.Group();
   frame.name = 'Mástil y bancada';
   carriage.name = 'Carro móvil';
   ropeGroup.name = 'Cables';
-  group.add(frame, carriage, ropeGroup);
+  group.add(frame);
   const materials = palette(p.color);
   const members = [],
     bom = new Map();
   const parts = new Parts(frame, bom, members),
     moving = new Parts(carriage, bom, members, true);
+  // Una etapa telescópica es un sólido rígido con su propio desplazamiento vertical.
+  const stages = [];
+  for (let i = 1; i < layout.stages; i++) {
+    const stageGroup = new THREE.Group();
+    stageGroup.name = 'Etapa telescópica ' + i;
+    group.add(stageGroup);
+    stages.push(new Parts(stageGroup, bom, members, true));
+  }
+  group.add(carriage, ropeGroup);
 
   const tube = p.tubeSize / 1000,
     wall = p.wallThickness / 1000;
@@ -31,35 +43,24 @@ export function buildLift(p) {
   const pw = p.platformWidth / 1000,
     pd = p.platformDepth / 1000;
   const wheelRadius = p.wheelDiameter / 2000;
-  const start = 2 * wheelRadius + 0.152,
-    extendedTop = start + p.mastHeight,
+  const start = layout.start,
     guard = p.guardHeight / 1000;
   const postX = halfW - tube / 2,
     postZ = halfD - tube / 2;
-  const sliding = p.mastType === 'sliding';
-  const top = sliding ? start + p.mastHeight * 0.53 : extendedTop;
-  const innerTube = tube * 0.45;
-  const innerZ = postZ - tube / 2 - 0.008 - innerTube / 2;
+  // Cota superior de la estructura fija: la torre completa o solo la etapa base.
+  const top = telescopic ? layout.tops[0] : start + p.mastHeight;
   // Radios primitivos. La guía, la cabeza y el reenvío escalan con el cable.
   const headRadius = 11 * p.cableDiameter / 1000;
   const guideRadius = 10 * p.cableDiameter / 1000;
-  const movingRadius = 9 * p.cableDiameter / 1000;
-  const headZ = sliding
-    ? innerZ + (p.reeving === 2 ? movingRadius * 2 : 0) + headRadius
-    : pd / 2 + 0.034 - headRadius;
+  const movingRadius = layout.movingRadius;
+  const headZ = telescopic ? layout.corridors[1] + headRadius : pd / 2 + 0.034 - headRadius;
   const drumY = start + p.drumDiameter / 2000 + 0.053;
   const drumHalfWidthM = pw * 0.36 + 0.045;
-  // En las tomas rojas los testeros móviles sobresalen por encima de los pasamanos.
-  const mastHeadAboveDeck = sliding ? guard + 0.8 : guard + 0.1;
-  const travelMax = extendedTop - mastHeadAboveDeck;
-  // En la variante deslizante el anclaje está en la traviesa inferior del marco negro.
-  // El recorrido termina conservando solape entre las guías incluso con el piso al máximo.
-  const lowerStop = drumY + p.drumDiameter / 2000 + 0.23;
-  const upperFoot = top - Math.max(0.36, p.mastHeight * 0.08);
-  const footY = sliding ? upperFoot - travelMax : 0;
-  const travelMin = lowerStop - footY;
+  const { travelMin, travelMax } = layout;
   const g = {
-    sliding, innerTube, innerZ, footY, mastHeadAboveDeck, guideRadius, movingRadius, drumHalfWidthM,
+    telescopic, layout, guideRadius, movingRadius, drumHalfWidthM,
+    guideZ: telescopic ? layout.planes.at(-1) : postZ,
+    guideTube: telescopic ? layout.stageTube : tube,
     tube,
     wall,
     halfW,
@@ -78,21 +79,40 @@ export function buildLift(p) {
   };
   buildFrame(parts, p, g, materials);
   buildWinch(parts, p, g, materials);
+  stages.forEach((stage, i) => buildStage(stage, i + 1, g, layout, materials));
   buildPlatform(moving, g, materials);
-  if (sliding) buildSlidingStage(moving, g, materials);
+  if (telescopic) buildPendant(moving, g, materials);
   if (p.showPeople) addPeople(moving, g, materials);
-  const routes = buildRopes(parts, moving, ropeGroup, p, g, materials);
-  parts.finish();
-  moving.finish();
+  const bodies = [parts, ...stages, moving];
+  const routes = buildRopes(parts, telescopic ? stages[0] : moving, ropeGroup, p, g, materials);
+  const links = telescopic ? buildCascade(bodies, ropeGroup, p, g, materials) : [];
+  for (const body of bodies) body.finish();
   const supportExtension = p.outriggers ? (p.outriggerLength / 1000 + g.tube / Math.SQRT2) / Math.SQRT2 : 0;
+  const stageMassesKg = stages.map((stage) => stage.mass);
+  const stagesKg = stageMassesKg.reduce((sum, mass) => sum + mass, 0);
+  const staticMassHeightKgM = bodies.reduce((sum, body) => sum + body.massHeightKgM, 0);
   const metrics = {
     bom: [...bom.values()],
-    steelKg: parts.mass + moving.mass,
-    steelMassHeightKgM: parts.massHeightKgM + moving.massHeightKgM + moving.mass * travelMax,
+    steelKg: parts.mass + stagesKg + moving.mass,
+    staticMassHeightKgM,
+    // Momento de primer orden del acero con todo extendido, respecto al suelo.
+    steelMassHeightKgM:
+      staticMassHeightKgM + moving.mass * travelMax +
+      stageMassesKg.reduce((sum, mass, i) => sum + mass * (i + 1) * layout.stageTravel, 0),
+    platformSteelKg: moving.mass,
     movingKg: moving.mass + ASSUMPTIONS.movingHardwareKg,
+    telescopic,
+    stageCount: layout.stages,
+    stageMassesKg,
+    stagesKg,
+    stageTravelM: layout.stageTravel,
+    overlapM: layout.overlap,
+    requiredOverlapM: layout.requiredOverlap,
+    retractedM: layout.retracted,
+    extendedM: layout.extended,
+    travelRatio: layout.travelRatio,
     travelMin,
     travelMax,
-    mastHeadAboveDeck,
     drumHalfWidthM,
     supportHalfWidth: postX + supportExtension,
     supportHalfDepth: postZ + supportExtension,
@@ -104,21 +124,28 @@ export function buildLift(p) {
     winch: V(pw * 0.29, drumY, 0.08),
   };
   let travel = 0,
-    deckHeight = 0;
+    deckHeight = 0,
+    towerHeight = layout.extended;
   const movingMembers = members.filter((o) => o.moving);
   function setTravel(fraction) {
     const next = THREE.MathUtils.clamp(fraction, 0, 1);
     if (!Number.isFinite(next)) return;
     travel = next;
     deckHeight = THREE.MathUtils.lerp(metrics.travelMin, metrics.travelMax, travel);
-    carriage.position.y = deckHeight;
+    towerHeight = THREE.MathUtils.lerp(layout.retracted, layout.extended, travel);
+    stages.forEach((stage, i) => {
+      stage.offsetY = stage.group.position.y = (i + 1) * layout.stageTravel * travel;
+    });
+    moving.offsetY = carriage.position.y = deckHeight;
     for (const member of movingMembers) {
-      member.a.y = member.localA.y + deckHeight;
-      member.b.y = member.localB.y + deckHeight;
+      member.a.y = member.localA.y + member.owner.offsetY;
+      member.b.y = member.localB.y + member.owner.offsetY;
     }
-    for (const route of routes) route.update(deckHeight);
+    const hoistOffset = telescopic ? stages[0].offsetY : deckHeight;
+    for (const route of routes) route.update(hoistOffset);
+    for (const link of links) link.update();
     anchors.platform.set(pw / 2, deckHeight + 0.12, pd / 2);
-    if (sliding) anchors.mast.set(-postX, deckHeight + mastHeadAboveDeck * 0.77, innerZ);
+    if (telescopic) anchors.mast.set(-postX, start + towerHeight - 0.25, layout.planes.at(-1));
     group.updateMatrixWorld(true);
   }
   setTravel(0.64);
@@ -144,6 +171,8 @@ export function buildLift(p) {
     metrics,
     members,
     routes,
+    links,
+    layout,
     anchors,
     setTravel,
     get travel() {
@@ -152,6 +181,11 @@ export function buildLift(p) {
     get deckHeight() {
       return deckHeight;
     },
+    // Altura actual de la torre sobre la base del mástil.
+    get towerHeight() {
+      return towerHeight;
+    },
+    validateLinks: () => checkRopes(links, 'cables de cascada de longitud fija'),
     validateGeometry,
     validateRopes: () => checkRopes(routes),
     dispose,

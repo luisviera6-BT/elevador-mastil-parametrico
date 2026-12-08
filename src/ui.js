@@ -1,5 +1,5 @@
 import { GROUPS, PRESETS } from './params.js';
-import { formulasFor } from './calc.js';
+import { formulasFor, stateAt } from './calc.js';
 import { icon } from './icons.js';
 
 export const $ = (id) => document.getElementById(id);
@@ -111,7 +111,11 @@ export function syncControls(p, preset) {
     .querySelectorAll('[data-color]')
     .forEach((el) => el.setAttribute('aria-pressed', String(el.dataset.color === p.color)));
   $('param-outriggerLength').disabled = !p.outriggers;
-  $('param-moduleLength').disabled = p.mastType === 'sliding';
+  const telescopic = p.mastMode === 'telescopic';
+  $('param-moduleLength').disabled = telescopic;
+  for (const key of ['stageCount', 'retractedHeight', 'stageOverlap']) $('param-' + key).disabled = !telescopic;
+  document.querySelector('label[for=param-mastHeight]').textContent =
+    telescopic ? 'Altura extendida del mástil' : 'Altura del mástil';
   $('color-dot').style.background = p.color;
 }
 
@@ -149,11 +153,24 @@ export function renderResults(p, calc) {
   const operating = [
     ['Tensión nominal por cable', fmt(calc.tensionKN, 2) + ' kN'],
     ['Tensión con un cable flojo', fmt(calc.slackTensionKN, 2) + ' kN'],
-    ['Velocidad de izaje', fmt(calc.speedMMin, 2) + ' m/min'],
+    ['Velocidad del piso', fmt(calc.speedMMin, 2) + ' m/min'],
     ['Masa de acero', fmt(calc.steelKg, 1) + ' kg'],
   ];
   $('operating-results').innerHTML = operating.map(([label, value]) =>
     `<div><span>${label}</span><strong>${value}</strong></div>`).join('');
+  const heads = calc.telescopic
+    ? ['Altura actual', 'Extendido · crítico']
+    : ['Piso actual', 'Piso arriba · crítico'];
+  $('height-results').innerHTML = `<h3>${calc.telescopic ? 'Mástil telescópico' : 'Torre fija'} · cálculo según la altura</h3>
+    <table aria-label="Cálculo con la altura actual y con la altura máxima">
+      <thead><tr><th>Magnitud</th><th>${heads[0]}</th><th>${heads[1]}</th></tr></thead>
+      <tbody>${heightRows.map(([key, label]) =>
+        `<tr><th scope="row">${label}</th><td data-current="${key}"></td><td data-critical="${key}"></td></tr>`).join('')}</tbody>
+    </table>
+    <p>${calc.telescopic
+      ? `${calc.stageCount} etapas · ${fmt(calc.retractedHeightM, 2)} m retraído · carrera por etapa ${fmt(calc.stageTravelM, 2)} m · solape ${fmt(calc.overlapM * 1000)} mm. `
+      : ''}Los criterios usan la columna crítica. La tensión de cable y la masa no dependen de la altura.</p>`;
+  renderHeights(p, calc, calc.current);
   const measure = (n) => (Number.isFinite(n) ? fmt(n, 2) : '—');
   const rows = calc.bom
     .map(
@@ -173,6 +190,31 @@ export function renderResults(p, calc) {
       selección por catálogo. Tendido de cable sin reserva de tambor ni terminales.</p>`;
 }
 
+const heightRows = [
+  ['towerHeightM', 'Altura de torre H', 'm'],
+  ['deckHeightM', 'Cota del piso', 'm'],
+  ['slenderness', 'Esbeltez H/(2 b)', ''],
+  ['windMomentKNm', 'Momento por viento', 'kN·m'],
+  ['overturningKNm', 'Momento volcante', 'kN·m'],
+  ['stabilityRatio', 'Relación de vuelco R', '×'],
+];
+
+// La columna actual se refresca con la simulación; la crítica solo al cambiar parámetros.
+export function renderHeights(p, calc, current) {
+  const host = $('height-results');
+  const write = (attribute, state) => {
+    for (const [key, , unit] of heightRows) {
+      const cell = host.querySelector(`[data-${attribute}="${key}"]`);
+      const text = Number.isFinite(state[key]) ? fmt(state[key], 2) + (unit ? ' ' + unit : '') : '∞';
+      if (cell && cell.textContent !== text) cell.textContent = text;
+    }
+  };
+  write('current', current);
+  write('critical', calc.critical);
+}
+
+export const currentState = (p, lift) => stateAt(p, lift.metrics, lift.travel);
+
 export function showDialog(title, html) {
   $('dialog-title').textContent = title;
   $('dialog-body').innerHTML = html;
@@ -183,6 +225,17 @@ export function showDialog(title, html) {
 
 export function showEngineering(c, p) {
   const data = [
+    ...(c.telescopic ? [
+      ['Etapas del mástil', fmt(c.stageCount)],
+      ['Altura retraída / extendida', fmt(c.retractedHeightM, 2) + ' / ' + fmt(c.extendedHeightM, 2) + ' m'],
+      ['Carrera por etapa', fmt(c.stageTravelM, 3) + ' m'],
+      ['Solape con todo extendido', fmt(c.overlapM * 1000) + ' mm'],
+      ['Altura actual de torre', fmt(c.current.towerHeightM, 2) + ' m'],
+      ['Masa de las etapas móviles', fmt(c.stagesKg, 1) + ' kg'],
+      ['Carga equivalente en el izaje', fmt(c.equivalentKg, 0) + ' kg'],
+      ['Tensión en cable de izaje', fmt(c.hoistTensionKN, 3) + ' kN'],
+      ['Tensión en cable de cascada', fmt(c.cascadeTensionKN, 3) + ' kN'],
+    ] : []),
     ['Tensión nominal por cable', fmt(c.tensionKN, 3) + ' kN'],
     ['Con un cable flojo', fmt(c.slackTensionKN, 3) + ' kN'],
     ['Rotura estimada del cable', fmt(c.breakingKN, 2) + ' kN'],
@@ -192,8 +245,10 @@ export function showEngineering(c, p) {
     ['Menor D/d de polea', fmt(c.pulleyRatio, 2)],
     ['Masa móvil sin carga', fmt(c.movingKg, 1) + ' kg'],
     ['Carga útil', fmt(p.payload) + ' kg'],
-    ['Velocidad de izaje', fmt(c.speedMMin, 2) + ' m/min'],
-    ['Carrera vertical', fmt(c.strokeM, 3) + ' m'],
+    ['Velocidad del piso', fmt(c.speedMMin, 2) + ' m/min'],
+    ['Velocidad del cable de izaje', fmt(c.hoistSpeedMMin * p.reeving, 2) + ' m/min'],
+    ['Carrera vertical del piso', fmt(c.strokeM, 3) + ' m'],
+    ['Cota máxima del piso', fmt(c.maxDeckHeightM, 2) + ' m'],
     ['Tiempo de trayecto a ×1', fmt(c.tripSeconds, 1) + ' s'],
     ['Potencia en régimen', fmt(c.runningKW, 2) + ' kW'],
     ['Potencia de diseño', fmt(c.requiredKW, 2) + ' kW'],
@@ -205,6 +260,10 @@ export function showEngineering(c, p) {
     ['Ancho ocupado / disponible por cable', fmt(c.occupiedWidthMm, 1) + ' / ' + fmt(c.availableWidthMm, 1) + ' mm'],
     ['Ángulo máximo de desvío', fmt(c.fleetAngleDeg, 2) + '°'],
     ['Brazo de apoyo mínimo', fmt(c.supportLeverM, 3) + ' m'],
+    ['Momento por viento · actual', fmt(c.current.windMomentKNm, 2) + ' kN·m'],
+    ['Momento volcante · actual', fmt(c.current.overturningKNm, 2) + ' kN·m'],
+    ['Relación de vuelco · actual', (Number.isFinite(c.current.stabilityRatio) ? fmt(c.current.stabilityRatio, 2) : '∞') + ' ×'],
+    ['Esbeltez · actual', fmt(c.current.slenderness, 2)],
     ['Momento por viento', fmt(c.windMomentKNm, 2) + ' kN·m'],
     ['Momento por excentricidad', fmt(c.eccentricMomentKNm, 2) + ' kN·m'],
     ['Momento por inclinación', fmt(c.slopeMomentKNm, 2) + ' kN·m'],
@@ -229,7 +288,7 @@ export function showEngineering(c, p) {
   ).join('');
   showDialog(
     'Estimaciones preliminares',
-    `<section class="dialog-section"><h3>Izaje y estabilidad</h3><div class="details-grid">${points}</div></section>
+    `<section class="dialog-section"><h3>Izaje y estabilidad</h3><p class="small-note">Vuelco, viento y esbeltez sin la etiqueta «actual» corresponden a la altura máxima extendida, que es el caso crítico.</p><div class="details-grid">${points}</div></section>
     <section class="dialog-section"><h3>Fórmulas y supuestos</h3>${formulas}
       <p>Este estudio conceptual requiere validación profesional antes de fabricar, instalar o elevar personas.</p>
     </section>`
@@ -272,7 +331,7 @@ export function showGuide() {
     [
       'play',
       'Mueve la plataforma',
-      'Pausa o reproduce el izaje a ×1, ×5 o ×10. El multiplicador solo afecta a la reproducción. Arrastra el control de recorrido para inspeccionar una posición. La cota del piso se mide desde el suelo.',
+      'Pausa o reproduce el izaje a ×1, ×5 o ×10. El multiplicador solo afecta a la reproducción. Arrastra el control de recorrido para inspeccionar una posición. En modo telescópico la torre arranca retraída y sus etapas salen a la vez que sube el piso. La cota del piso se mide desde el suelo.',
     ],
     [
       'chart',

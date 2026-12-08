@@ -1926,3 +1926,46 @@ td small {
     display: inline-flex;
   }
 }
+
+.height-results {
+  margin-top: 14px;
+  padding: 10px 12px 9px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.height-results h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.height-results table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.height-results th, .height-results td {
+  padding: 4px 0;
+  text-align: right;
+  border-top: 1px solid var(--line);
+  font-weight: normal;
+}
+.height-results thead th {
+  border-top: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.height-results th:first-child {
+  text-align: left;
+}
+.height-results td {
+  font-family: var(--mono);
+  white-space: nowrap;
+  padding-left: 8px;
+}
+.height-results p {
+  margin: 7px 0 0;
+  color: #58614f;
+  font-size: 11px;
+  line-height: 1.45;
+}

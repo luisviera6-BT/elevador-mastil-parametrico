@@ -11,6 +11,8 @@ import {
   buildControls,
   syncControls,
   renderResults,
+  renderHeights,
+  currentState,
   showEngineering,
   showGuide,
   showQA,
@@ -44,6 +46,12 @@ function syncPlayback() {
   $('travel').style.setProperty('--progress', step / 10 + '%');
   $('travel-height').textContent = height;
   $('travel').setAttribute('aria-valuetext', height);
+  // La altura actual alimenta la etiqueta del mástil y la columna «actual» del cálculo.
+  calc.current = currentState(params, lift);
+  renderHeights(params, calc, calc.current);
+  $('call-mast-val').textContent = calc.telescopic
+    ? fmt(lift.towerHeight, 1) + ' de ' + fmt(params.mastHeight, 1) + ' m · ' + calc.stageCount + ' etapas'
+    : fmt(params.mastHeight, 1) + ' m · ' + calc.moduleCount + ' módulos';
 }
 
 function setPlaying(value) {
@@ -84,9 +92,13 @@ function apply(raw, { fit = false, id = 'custom', keepTravel = true } = {}) {
     throw error;
   }
   const previous = lift;
-  const sliding = next.mastType === 'sliding';
-  const extendedTop = nextLift.metrics.travelMax + nextLift.metrics.mastHeadAboveDeck;
-  const envelope = sliding ? [
+  // El encuadre reserva sitio para la torre extendida aunque el modelo se muestre retraído.
+  const telescopic = next.mastMode === 'telescopic';
+  const extendedTop = Math.max(
+    nextLift.metrics.mastBaseHeight + next.mastHeight,
+    nextLift.metrics.travelMax + next.guardHeight / 1000 + (next.showPeople ? 0.75 : 0)
+  );
+  const envelope = telescopic ? [
     [-next.baseWidth / 2000, extendedTop, -next.baseDepth / 2000],
     [-next.baseWidth / 2000, extendedTop, next.baseDepth / 2000],
     [next.baseWidth / 2000, extendedTop, -next.baseDepth / 2000],
@@ -104,10 +116,8 @@ function apply(raw, { fit = false, id = 'custom', keepTravel = true } = {}) {
   renderResults(params, calc);
   $('mat-name').textContent =
     id === 'revj' ? 'REV J' : id === 'custom' ? 'PERSONALIZADO' : PRESETS[id].label.toLocaleUpperCase('es');
-  $('call-mast-title').textContent = sliding ? 'Bastidor deslizante' : 'Mástil modular';
-  $('call-mast-val').textContent = sliding
-    ? 'Máx. ' + fmt(params.mastHeight, 1) + ' m · 2 pórticos'
-    : fmt(params.mastHeight, 1) + ' m · ' + calc.moduleCount + ' módulos';
+  $('call-mast-title').textContent = telescopic ? 'Mástil telescópico' : 'Mástil modular';
+  playbackStamp = '';
   $('call-deck-val').textContent = fmt(params.platformWidth) + ' × ' + fmt(params.platformDepth) + ' mm';
   updateQA();
   syncPlayback();
@@ -123,7 +133,7 @@ function updateQA() {
 function changeParam(key, value, editing = false) {
   if (String(params[key]) === String(value)) return;
   try {
-    apply({ ...params, [key]: value }, { fit: ['mastHeight', 'mastType'].includes(key) });
+    apply({ ...params, [key]: value }, { fit: ['mastHeight', 'mastMode', 'stageCount', 'retractedHeight'].includes(key) });
   } catch (error) {
     if (!editing) {
       toast(error.message);
