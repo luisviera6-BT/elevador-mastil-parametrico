@@ -2,6 +2,7 @@
   "name": "mastil-lab",
   "version": "1.0.0",
   "private": true,
+  "description": "Diseñador paramétrico 3D de un elevador de mástil. Estudio conceptual de Luis Viera.",
   "type": "module",
   "scripts": {
     "pretest": "npm run build:file",

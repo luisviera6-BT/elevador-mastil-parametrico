@@ -1,11 +1,30 @@
 # Mástil Lab · Elevador de mástil
 
-Diseñador paramétrico 3D de un andamio elevador móvil por **Luis Viera, ingeniero mecánico de Ecuador**.
-Sigue los cables desde el tambor hasta el carro, detén el izaje y examina la geometría y la lista de materiales de esa configuración.
-Compara cómo cambian la tensión, la reserva de potencia y el equilibrio al vuelco al variar la carga o los apoyos.
-Elige la **altura de elevación** entre 4 y 10 m, reproduce la **secuencia con dos personas** y descarga los **planos preliminares** de esa altura.
+Diseñador paramétrico 3D de un andamio elevador móvil por **Luis Viera, ingeniero mecánico de Ecuador**. La cabecera de la aplicación muestra el logo **BIMTERRA**.
 
-![Preset Estilo video a media altura: el mástil telescópico a medio extender, el recorrido y los criterios de diseño](docs/captura-escritorio.png)
+Desde el visor se siguen los cables desde el tambor hasta el carro, se detiene el izaje y se examinan la geometría y la lista de materiales de esa configuración. También se compara cómo cambian la tensión, la reserva de potencia y el equilibrio al vuelco al variar la carga o los apoyos. La **altura de elevación** se elige entre 4 y 10 m; con esa altura se reproduce la **secuencia con dos personas** y se descargan los **planos preliminares**.
+
+Es un estudio conceptual. Los criterios que quedan fuera de las referencias editables, los datos rotulados «PENDIENTE» y las [limitaciones](#limitaciones) siguen abiertos a revisión de ingeniería. Fabricar, instalar o elevar personas exige validación profesional. El detalle está en [Alcance](#alcance).
+
+## Contenido
+
+- [Ejecutar localmente](#ejecutar-localmente)
+- [Rev J, configuración base](#rev-j)
+- [Resultados numéricos](#resultados-numéricos-de-rev-j)
+- [Explorar el elevador](#explorar-el-elevador)
+- [Altura de elevación](#altura-de-elevación-paramétrica)
+- [Secuencia con dos personas](#secuencia-con-dos-personas)
+- [Planos preliminares](#planos-de-fabricación-preliminares) y [limitaciones](#limitaciones)
+- [Navegación del visor 3D](#navegación-del-visor-3d)
+- [Video y modelo](#video-y-modelo)
+- [Fórmulas y supuestos](#fórmulas-y-supuestos) y [alcance](#alcance)
+- [Pruebas y capturas](#pruebas-y-capturas)
+- [Cómo se construyó](#cómo-se-construyó)
+- [Estructura del repositorio](#estructura-del-repositorio)
+- [Créditos y licencia](#créditos-y-licencia)
+- [Integración continua](#integracion-continua-plantilla)
+
+![Mástil telescópico a media altura en el preset Estilo video, con el recorrido del cable y los criterios de diseño](docs/captura-escritorio.png)
 
 ## Ejecutar localmente
 
@@ -16,6 +35,8 @@ python3 -m http.server 8000
 ```
 
 Abre `http://localhost:8000` en el equipo o `http://IP-DEL-EQUIPO:8000` en el teléfono. El visor usa WebGL 2. Three.js, sus complementos y las fuentes se cargan desde el proyecto.
+
+<a id="rev-j"></a>
 
 ## Rev J · configuración base
 
@@ -29,7 +50,7 @@ Abre `http://localhost:8000` en el equipo o `http://IP-DEL-EQUIPO:8000` en el te
 
 ### Resultados numéricos de Rev J
 
-La columna histórica reproduce las hipótesis de la revisión inicial, con torre fija, rodapié de 12 mm, terminal ideal, suelo horizontal y fuerza manual nula. La columna de torre fija usa el modelo actual con el modo fijo, tiro directo y cable de 8 mm. La última columna es el preset actual, telescópico. Los criterios se evalúan con la torre extendida, que es el caso crítico; las filas «retraída / a media altura» muestran cómo cambian vuelco, esbeltez y viento con la altura actual. El tiempo corresponde a un trayecto a velocidad física (×1).
+La columna «Revisión inicial» reproduce las hipótesis de aquella revisión: torre fija, rodapié de 12 mm, terminal ideal, suelo horizontal y fuerza manual nula. La columna «Torre fija · 1:1 · Ø 8» usa el modelo actual en modo fijo, con tiro directo y cable de 8 mm. La columna «Rev J telescópico» es el preset actual. Los criterios se evalúan con la torre extendida, el caso crítico. Las filas «retraída / a media altura» muestran cómo cambian vuelco, esbeltez y viento con la altura de la simulación. El tiempo es el de un trayecto a velocidad física (×1).
 
 <!-- resultados-revj -->
 
@@ -55,7 +76,7 @@ La columna histórica reproduce las hipótesis de la revisión inicial, con torr
 | Momento estabilizante / volcante, extendido (kN·m) | 11,70 / 3,05 | 11,44 / 5,39 | 8,95 / 5,21 |
 | Relación de vuelco R, extendido (crítico) | 3,84 | 2,12 | 1,72 |
 | R con la torre retraída / a media altura | — | — | 7,13 / 2,91 |
-| Esbeltez H/(2b), extendido | ≈ 5,4 | 5,45 | 5,45 |
+| Esbeltez H/(2 b), extendido | ≈ 5,4 | 5,45 | 5,45 |
 | Esbeltez retraída / a media altura | — | — | 1,74 / 3,59 |
 | Momento por viento, extendido (kN·m) | — | 2,56 | 2,64 |
 | Momento por viento retraído / a media altura (kN·m) | — | — | 0,33 / 1,33 |
@@ -64,9 +85,9 @@ La columna histórica reproduce las hipótesis de la revisión inicial, con torr
 | Ancho ocupado / disponible por cable (mm) | — | 136,0 / 220,5 | 100,0 / 220,5 |
 | Ángulo de desvío estimado (°) | — | 9,00 | 3,31 |
 
-Las referencias editables de este preset son FS con un cable flojo ≥ 8, reserva de potencia ≥ 20 %, R ≥ 1,5 y D/d ≥ 18.
+Las referencias editables de este preset son factor de seguridad (FS) con un cable flojo ≥ 8, reserva de potencia ≥ 20 %, relación de vuelco R ≥ 1,5, relación D/d ≥ 18, esbeltez H/(2 b) ≤ 5 y ángulo de desvío ≤ 2°.
 
-Quedan 3 criterios por revisar. **Relación D/d de poleas** (6,2 · mínimo 18), **Ángulo de desvío** (3,31° · máximo 2°) y **Esbeltez H/(2 b)** (5,45 · máximo 5).
+Quedan 3 criterios fuera de esas referencias. **Relación D/d de poleas** (6,2 · mínimo 18), **Ángulo de desvío** (3,31° · máximo 2°) y **Esbeltez H/(2 b)** (5,45 · máximo 5).
 
 <!-- /resultados-revj -->
 
@@ -74,9 +95,11 @@ El ensayo con un cable flojo redistribuye la carga entre los cables restantes. L
 
 ## Explorar el elevador
 
-- En **Parámetros** puedes cambiar de preset, modificar la geometría o editar las hipótesis y los umbrales. Los tres presets usan el **mástil telescópico** que muestra el video: abajo la torre está retraída y sus etapas salen a la vez que sube el piso. **Estilo video** tiene tres etapas y 6 m, **Torre compacta** dos etapas y 4 m. La altura extendida se elige en la barra **Altura de elevación** del visor. En **Geometría del mástil** eliges el modo (telescópico o torre fija), el número de etapas, la altura retraída y el solape mínimo; una combinación sin solape, sin carrera o sin sitio para anidar las etapas se rechaza con un aviso. Las dos figuras de escala se ven al abrir, de pie sobre la plataforma y en esquinas opuestas del piso para que se distingan a cualquier altura; **Figuras de escala** las oculta. Su peso se introduce dentro de la carga útil.
-- El visor 3D se maneja como un visor BIM: órbita alrededor de un pivote, zoom hacia el cursor, vistas rápidas, selección de piezas y plano de sección. Consulta [Navegación del visor 3D](#navegación-del-visor-3d).
-- Pausa el izaje o arrastra el control de recorrido. Elige ×1, ×5 o ×10 para cambiar la velocidad de reproducción. La cota indica la altura del piso desde el suelo. La tabla **cálculo según la altura** compara vuelco, viento y esbeltez en la altura actual con el caso extendido. Las vistas de frente, lateral y planta, el encuadre y el detalle de polea ayudan a inspeccionar el recorrido. [Captura móvil](docs/captura-movil.png)
+- En **Parámetros** se cambia de preset, se modifica la geometría y se editan las hipótesis y los umbrales. Los tres presets usan el **mástil telescópico** que muestra el video: abajo la torre está retraída y sus etapas salen a la vez que sube el piso. **Estilo video** tiene tres etapas y 6 m; **Torre compacta**, dos etapas y 4 m. La altura extendida se elige en la barra **Altura de elevación** del visor.
+- En **Geometría del mástil** se eligen el modo (telescópico o torre fija), el número de etapas, la altura retraída y el solape mínimo. Una combinación sin solape, sin carrera o sin sitio para anidar las etapas se rechaza con un aviso.
+- Las dos figuras de escala se ven al abrir, de pie sobre la plataforma y en esquinas opuestas del piso, para distinguirse a cualquier altura. **Figuras de escala** las oculta. Su peso se cuenta dentro de la carga útil, que es la única masa de personas del cálculo.
+- El visor 3D se maneja como un visor BIM: órbita alrededor de un pivote, zoom hacia el cursor, vistas rápidas, selección de piezas y plano de sección. El detalle está en [Navegación del visor 3D](#navegación-del-visor-3d).
+- El izaje se pausa o se arrastra con el control de recorrido. ×1, ×5 y ×10 cambian la velocidad de reproducción. La cota indica la altura del piso desde el suelo. La tabla **cálculo según la altura** compara vuelco, viento y esbeltez en la altura actual con el caso extendido. Las vistas de frente, lateral y planta, el encuadre y el detalle de polea sirven para inspeccionar el recorrido. [Captura móvil](docs/captura-movil.png)
 - **Integridad del modelo** comprueba la geometría. **Criterios de diseño** compara las estimaciones con referencias editables. Las tarjetas identifican el criterio que origina cada aviso. **Ver cálculo** detalla las hipótesis activas, incluida la acción del viento, y los resultados.
 - **Materiales** muestra las cantidades y masas por componente. **Exportar** guarda los parámetros en JSON, la lista de materiales en CSV o el modelo en GLB en la posición visible. **Importar** valida los parámetros antes de sustituir la configuración.
 
@@ -143,7 +166,7 @@ La pestaña **Planos** genera las láminas de la altura elegida a partir del mis
 
 ## Navegación del visor 3D
 
-La barra flotante del visor reúne las herramientas; cada botón tiene tooltip y nombre accesible, y el botón de ayuda (o la tecla `?`) muestra esta misma referencia dentro de la aplicación.
+La barra flotante del visor reúne las herramientas. Cada botón tiene tooltip y nombre accesible. El botón **Ayuda de navegación y atajos** (tecla `?` o `H`) abre dentro de la aplicación el resumen de ratón, tacto y teclado. **Guía de uso**, en la cabecera, abre el recorrido de trabajo: parámetros, altura, secuencia, planos, cálculo y archivos. Esta sección del README desarrolla esa misma referencia.
 
 | Acción | Ratón | Táctil |
 | --- | --- | --- |
@@ -174,7 +197,9 @@ La barra flotante del visor reúne las herramientas; cada botón tiene tooltip y
 
 Los atajos no actúan mientras se escribe en un campo ni con un diálogo abierto.
 
-## Del video vs. inferido
+<a id="video-y-modelo"></a>
+
+## Lo visto en el video y lo supuesto en el modelo
 
 **Corrección.** La versión anterior de esta sección interpretaba el equipo como un bastidor bajo con un único pórtico deslizante y lo dibujaba, en la práctica, como una torre de altura fija. Era un error: en el video **la torre crece a medida que sube la plataforma**. El video se volvió a revisar a 2 cuadros por segundo y con recortes a resolución completa.
 
@@ -193,7 +218,7 @@ El montaje intercala equipos de distintos colores y tamaños, todos de la misma 
 
 En **Estilo video** la torre mide **2,6 m retraída y 6 m extendida** con tres etapas, cada una con 1,7 m de carrera y 0,78 m de solape. El piso recorre de 0,74 a 5,85 m sobre el suelo. Estas cotas son de modelado; el video no permite medirlas.
 
-Las notas de la revisión, con evidencia por segundo, certezas y dudas, están fuera del repositorio en `observaciones-video-v2.md`.
+Las notas de esa revisión, con la evidencia por segundo, las certezas y las dudas, están en `observaciones-video-v2.md`, fuera de este repositorio. Aquí queda solo lo que la tabla anterior distingue: lo visto y lo supuesto.
 
 ## Fórmulas y supuestos
 
@@ -272,7 +297,7 @@ También puedes usar Chrome en `/usr/bin/google-chrome` o indicar el ejecutable 
 - **Unitarias** · `tests/calc.test.mjs` ejercita `calculate()` con la tabla histórica y con el modelo actual. Comprueba la redistribución con un cable flojo, los criterios editables y los casos de viento e inclinación. `tests/altura-planos.test.mjs` comprueba la altura continua y el dimensionado a 4, 6,5, 8 y 10 m (etapas, solape, geometría y cálculo coherentes, y QA completo en un barrido de alturas de los tres presets), la secuencia (fases en orden, pies sobre el piso, portillo, detección de un acceso obstruido) y los planos (cotas iguales a las del modelo, cajetín, despiece que cuadra con la masa de acero, «PENDIENTE» donde falta un dato y PDF bien formado).
 - **Navegador** · `tests/verify.mjs` sirve el sitio en una dirección local efímera. Comprueba escritorio a 1440 × 900, móvil a 390 × 844 y apertura directa con `file://` y HTTP bloqueado. Incluye animación, controles táctiles, presets, importación JSON y exportación de JSON, CSV y GLB. También el selector de altura (botones 4, 8 y 10 m, campo continuo, deslizador, valor fuera de rango y «Restaurar base»), la secuencia completa con personas (fases en orden, pausa, pies sobre el piso al 0, 50 y 100 %, portillo cerrado al elevar, reinicio) y la pestaña Planos con sus descargas SVG, PDF y CSV. La navegación del visor se prueba con atajos, vistas rápidas y cubo, cambio de proyección, ajuste a la vista, zoom hacia el cursor, órbita alrededor del pivote, desplazamiento, selección de pieza, plano de sección y, en móvil, toque de selección, pellizco y arrastre con dos dedos.
 - **Integridad** · `window.runQA()` devuelve `{ passed, results }`. Cada resultado contiene `name`, `passed` y `detail`. Se comprueban dimensiones, perfiles, interferencias entre tubos, topes, recorrido y contacto del cable y correspondencia con materiales, y en modo telescópico los tres controles de la secuencia con personas. Al 0, 50 y 100 % del recorrido se comparan la altura de torre, los solapes y la cota del piso de la geometría con las que usa el cálculo. Después del ensayo se restaura la posición del carro.
-- **Capturas** · `npm run capturas` actualiza los PNG de `docs/` desde el visor: `captura-escritorio.png` y `captura-movil.png` (preset Estilo video a media altura y una pieza seleccionada), `secuencia-1-subir.png` a `secuencia-4-descender.png` y `secuencia-movil.png` (Rev J a 10 m), `personas-reposo.png` (página recién abierta) y `personas-arriba.png`, `personas-arriba-4m.png` y `personas-arriba-8m.png` (secuencia en pausa con la plataforma arriba a 10, 4 y 8 m), y `planos-escritorio.png` y `planos-movil.png`. El flujo de GitHub Actions ejecuta `npm test` con acceso de lectura al repositorio.
+- **Capturas** · `npm run capturas` actualiza los PNG de `docs/` desde el visor: `captura-escritorio.png` y `captura-movil.png` (preset Estilo video a media altura y una pieza seleccionada), `secuencia-1-subir.png` a `secuencia-4-descender.png` y `secuencia-movil.png` (Rev J a 10 m), `personas-reposo.png` (página recién abierta) y `personas-arriba.png`, `personas-arriba-4m.png` y `personas-arriba-8m.png` (secuencia en pausa con la plataforma arriba a 10, 4 y 8 m), y `planos-escritorio.png` y `planos-movil.png`. La [plantilla de GitHub Actions](#integracion-continua-plantilla) queda lista para ejecutar `npm test` con acceso de lectura al repositorio cuando se copia a `.github/workflows/`.
 
 ## Cómo se construyó
 
@@ -297,10 +322,12 @@ Con ayuda de Codex, los prototipos evolucionaron hasta una herramienta modular. 
 
 ## Créditos y licencia
 
-**Luis Viera · Ingeniero mecánico · Ecuador**. Concepto, dirección mecánica y autoría del proyecto.
+**Luis Viera · Ingeniero mecánico · Ecuador**. Concepto, dirección mecánica y autoría del proyecto. La cabecera conserva el logo BIMTERRA.
 
 Copyright 2026 Luis Viera. El código del proyecto se distribuye bajo la licencia MIT. Three.js y sus complementos conservan su licencia MIT. Las fuentes locales conservan sus licencias SIL Open Font License 1.1. [Proyecto](LICENSE) · [Three.js](src/vendor/THREE-LICENSE.txt) · [Geist](src/fonts/Geist-OFL.txt) · [IBM Plex Mono](src/fonts/IBMPlexMono-OFL.txt)
 
-## Integración continua (opcional)
+<a id="integracion-continua-plantilla"></a>
 
-`docs/github-actions-pruebas.yml` es un flujo de GitHub Actions listo para ejecutar `npm test`. Para activarlo, cópialo a `.github/workflows/pruebas.yml` (el token de publicación usado aquí no tenía permiso para crear flujos).
+## Integración continua (plantilla)
+
+`docs/github-actions-pruebas.yml` es la plantilla del flujo que ejecuta `npm test`: Node.js 22, `npm ci`, Chromium de Playwright y permiso de lectura sobre el repositorio. Permanece en `docs/` hasta copiarla a `.github/workflows/pruebas.yml`, la ruta que GitHub Actions ejecuta.
