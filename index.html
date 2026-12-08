@@ -84,13 +84,13 @@
                 ><span data-icon="down" data-size="14"></span>
               </div>
             </div>
+            <button id="qa-status" class="qa-status">
+              <span class="qa-mark" data-icon="shield" data-size="19"></span
+              ><span><b>Integridad del modelo</b><small id="qa-line">Preparando geometría…</small></span
+              ><span data-icon="right" data-size="15"></span>
+            </button>
             <div id="fields"></div>
           </div>
-          <button id="qa-status" class="qa-status">
-            <span class="qa-mark" data-icon="shield" data-size="19"></span
-            ><span><b>Autodiagnóstico</b><small id="qa-line">Preparando modelo…</small></span
-            ><span data-icon="right" data-size="15"></span>
-          </button>
         </aside>
         <div class="work-area">
           <section class="panel view-panel" id="view-panel" aria-label="Vista del modelo y materiales">
@@ -111,6 +111,7 @@
                   <div class="popover" id="view-menu" hidden>
                     <button data-view="iso">Isométrica</button><button data-view="front">Frente</button
                     ><button data-view="side">Lateral</button><button data-view="top">Planta</button>
+                    <button data-view="deck">Seguir plataforma</button>
                   </div>
                 </div>
                 <span class="vdivider"></span
@@ -130,7 +131,7 @@
                 </div>
                 <div id="annotations" aria-hidden="true">
                   <div class="callout" id="call-mast">
-                    <b>Mástil modular</b><small id="call-mast-val"></small>
+                    <b id="call-mast-title">Mástil modular</b><small id="call-mast-val"></small>
                   </div>
                   <div class="callout" id="call-deck">
                     <b>Plataforma móvil</b><small id="call-deck-val"></small>
@@ -168,9 +169,10 @@
                   </button>
                 </div>
                 <div class="stage-help">
-                  <span data-icon="pointer" data-size="13"></span
-                  ><span class="desktop-help">Arrastra para orbitar <i>·</i> Rueda para zoom</span
-                  ><span class="touch-help">Un dedo para orbitar · Dos para zoom</span>
+                  <span class="desktop-help">Arrastra para orbitar · Rueda para zoom</span>
+                  <button type="button" id="touch-orbit" class="touch-help" aria-pressed="false">
+                    <span data-icon="orbit" data-size="15"></span><span>Girar modelo</span>
+                  </button>
                 </div>
               </div>
               <div class="playback">
@@ -180,6 +182,9 @@
                 <div class="play-title">
                   <strong>Simulación de izaje</strong><span id="play-state">En movimiento</span>
                 </div>
+                <select id="playback-rate" aria-label="Velocidad de simulación" title="Velocidad de simulación">
+                  <option value="1">×1</option><option value="5" selected>×5</option><option value="10">×10</option>
+                </select>
                 <input
                   id="travel"
                   type="range"
@@ -195,14 +200,16 @@
           <section class="results" aria-labelledby="results-title">
             <div class="result-head">
               <div>
-                <h2 id="results-title">Resultados</h2>
-                <span class="estimate"><i></i> Estimación preliminar</span>
+                <h2 id="results-title">Criterios de diseño</h2>
+                <span id="design-status" role="status"></span>
               </div>
               <button class="detail-link" id="details">
                 Ver cálculo<span data-icon="arrow" data-size="15"></span>
               </button>
             </div>
+            <p class="criteria-note"><span id="criteria-summary"></span> <button id="edit-criteria">Editar umbrales orientativos</button></p>
             <div id="metrics" class="metrics"></div>
+            <div id="operating-results" class="operating-results"></div>
           </section>
         </div>
       </div>

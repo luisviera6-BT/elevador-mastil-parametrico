@@ -1,3 +1,5 @@
+import { ASSUMPTIONS } from './assumptions.js';
+
 // Longitudes del mástil en m, dimensiones de componentes en mm y masas en kg.
 const number = (key, label, unit, min, max, step) => ({ key, label, type: 'number', unit, min, max, step });
 const select = (key, label, choices) => ({
@@ -7,11 +9,19 @@ const select = (key, label, choices) => ({
   options: choices.map(([value, label]) => ({ value, label })),
 });
 
+// Un archivo JSON anterior puede omitir las hipótesis y opciones incorporadas después.
+const assumed = (key, ...args) => ({ ...number(key, ...args), optionalDefault: ASSUMPTIONS[key] });
+const displayNumber = (value) => Number(value).toLocaleString('es-EC');
+
 export const GROUPS = [
   {
     id: 'mast',
     label: 'Geometría del mástil',
     fields: [
+      { ...select('mastType', 'Tipo de mástil', [
+        ['modular', 'Torre modular fija'],
+        ['sliding', 'Pórticos deslizantes'],
+      ]), optionalDefault: 'modular' },
       number('mastHeight', 'Altura del mástil', 'm', 4, 12, 0.5),
       number('moduleLength', 'Longitud de módulo', 'm', 1, 3, 0.5),
     ],
@@ -61,6 +71,7 @@ export const GROUPS = [
         [4, '4 cables'],
       ]),
       number('cableDiameter', 'Diámetro de cable', 'mm', 6, 12, 1),
+      assumed('terminalEfficiency', 'Eficiencia de terminal', '', 0.4, 1, 0.01),
       select('reeving', 'Disposición de poleas', [
         [1, 'Directa · 1:1'],
         [2, 'Reenvío móvil · 2:1'],
@@ -79,6 +90,27 @@ export const GROUPS = [
     ],
   },
   {
+    id: 'stability',
+    label: 'Acciones laterales',
+    fields: [
+      assumed('windMS', 'Velocidad del viento', 'm/s', 0, 40, 0.5),
+      assumed('slopeDeg', 'Pendiente adversa', '°', 0, 10, 0.1),
+      assumed('manualForceN', 'Empuje manual', 'N', 0, 1000, 10),
+    ],
+  },
+  {
+    id: 'criteria',
+    label: 'Umbrales orientativos',
+    fields: [
+      assumed('minCableFS', 'FS mínimo de cable', '', 1, 40, 0.5),
+      assumed('minPowerReservePct', 'Reserva mínima de potencia', '%', 0, 95, 1),
+      assumed('minStabilityRatio', 'R mínimo de vuelco', '', 1, 10, 0.1),
+      assumed('minPulleyRatio', 'D/d mínimo de polea', '', 5, 60, 1),
+      assumed('maxSlenderness', 'Esbeltez máxima H/(2 b)', '', 1, 20, 0.5),
+      assumed('maxFleetAngleDeg', 'Desvío máximo en tambor', '°', 0.5, 20, 0.1),
+    ],
+  },
+  {
     id: 'finish',
     label: 'Acabado',
     fields: [{ key: 'color', label: 'Color de la estructura', type: 'color' }],
@@ -86,6 +118,9 @@ export const GROUPS = [
 ];
 
 export const DEFAULT_PARAMS = Object.freeze({
+  ...Object.fromEntries(GROUPS.flatMap(({ fields }) =>
+    fields.filter((field) => Object.hasOwn(field, 'optionalDefault')).map((field) => [field.key, field.optionalDefault])
+  )),
   mastHeight: 10,
   moduleLength: 2,
   tubeSize: 80,
@@ -100,7 +135,6 @@ export const DEFAULT_PARAMS = Object.freeze({
   platformDepth: 900,
   guardHeight: 1100,
   payload: 250,
-  showPeople: false,
   cableCount: 4,
   cableDiameter: 8,
   reeving: 1,
@@ -113,11 +147,12 @@ export const DEFAULT_PARAMS = Object.freeze({
 });
 
 export const PRESETS = {
-  revj: { label: 'Rev J (Qwen verificado)', params: DEFAULT_PARAMS },
+  revj: { label: 'Rev J · configuración base', params: DEFAULT_PARAMS },
   video: {
     label: 'Estilo video',
     params: {
       ...DEFAULT_PARAMS,
+      mastType: 'sliding',
       mastHeight: 6,
       baseWidth: 1500,
       baseDepth: 1600,
@@ -126,9 +161,9 @@ export const PRESETS = {
       tubeSize: 70,
       wallThickness: 4,
       cableCount: 2,
-      reeving: 2,
+      reeving: 1,
       showPeople: true,
-      color: '#76818b',
+      color: '#c8402c',
     },
   },
   compact: {
@@ -152,13 +187,14 @@ export const PRESETS = {
 function readValue(field, input) {
   const { label, type } = field;
   if (type === 'number') {
+    const unit = field.unit ? ` ${field.unit}` : '';
     const numeric = typeof input === 'string' && input.trim() !== '' ? Number(input) : input;
     if (!Number.isFinite(numeric) || numeric < field.min || numeric > field.max) {
-      throw new Error(`${label} debe estar entre ${field.min} y ${field.max} ${field.unit}.`.trim());
+      throw new Error(`${label} debe estar entre ${displayNumber(field.min)} y ${displayNumber(field.max)}${unit}.`);
     }
     const ticks = (numeric - field.min) / field.step;
     if (Math.abs(ticks - Math.round(ticks)) > 1e-7) {
-      throw new Error(`El incremento de «${label}» es ${field.step} ${field.unit}.`);
+      throw new Error(`El incremento de «${label}» es ${displayNumber(field.step)}${unit}.`);
     }
     return numeric;
   }

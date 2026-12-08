@@ -62,7 +62,7 @@ export function exportBOM(rows) {
 }
 
 export async function exportGLB(model) {
-  // Capture the current platform position, including mutable cable vertices, before yielding.
+  // Copia la posición actual, incluidos los vértices móviles del cable, antes de esperar al exportador.
   const snapshot = model.clone(true);
   const geometries = new Map();
   snapshot.traverse((node) => {

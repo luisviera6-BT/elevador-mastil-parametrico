@@ -5,6 +5,8 @@ import { Parts, V, overlap, palette } from './parts.js';
 import { buildFrame, buildPlatform } from './frame.js';
 import { buildWinch, buildRopes, checkRopes } from './ropes.js';
 import { addPeople } from './people.js';
+import { buildSlidingStage } from './sliding.js';
+import { ASSUMPTIONS } from '../assumptions.js';
 
 export function buildLift(p) {
   const group = new THREE.Group();
@@ -30,14 +32,34 @@ export function buildLift(p) {
     pd = p.platformDepth / 1000;
   const wheelRadius = p.wheelDiameter / 2000;
   const start = 2 * wheelRadius + 0.152,
-    top = start + p.mastHeight,
+    extendedTop = start + p.mastHeight,
     guard = p.guardHeight / 1000;
   const postX = halfW - tube / 2,
     postZ = halfD - tube / 2;
-  const headRadius = 0.069,
-    headZ = pd / 2 + 0.034 - headRadius;
+  const sliding = p.mastType === 'sliding';
+  const top = sliding ? start + p.mastHeight * 0.53 : extendedTop;
+  const innerTube = tube * 0.45;
+  const innerZ = postZ - tube / 2 - 0.008 - innerTube / 2;
+  // Radios primitivos. La guía, la cabeza y el reenvío escalan con el cable.
+  const headRadius = 11 * p.cableDiameter / 1000;
+  const guideRadius = 10 * p.cableDiameter / 1000;
+  const movingRadius = 9 * p.cableDiameter / 1000;
+  const headZ = sliding
+    ? innerZ + (p.reeving === 2 ? movingRadius * 2 : 0) + headRadius
+    : pd / 2 + 0.034 - headRadius;
   const drumY = start + p.drumDiameter / 2000 + 0.053;
+  const drumHalfWidthM = pw * 0.36 + 0.045;
+  // En las tomas rojas los testeros móviles sobresalen por encima de los pasamanos.
+  const mastHeadAboveDeck = sliding ? guard + 0.8 : guard + 0.1;
+  const travelMax = extendedTop - mastHeadAboveDeck;
+  // En la variante deslizante el anclaje está en la traviesa inferior del marco negro.
+  // El recorrido termina conservando solape entre las guías incluso con el piso al máximo.
+  const lowerStop = drumY + p.drumDiameter / 2000 + 0.23;
+  const upperFoot = top - Math.max(0.36, p.mastHeight * 0.08);
+  const footY = sliding ? upperFoot - travelMax : 0;
+  const travelMin = lowerStop - footY;
   const g = {
+    sliding, innerTube, innerZ, footY, mastHeadAboveDeck, guideRadius, movingRadius, drumHalfWidthM,
     tube,
     wall,
     halfW,
@@ -57,6 +79,7 @@ export function buildLift(p) {
   buildFrame(parts, p, g, materials);
   buildWinch(parts, p, g, materials);
   buildPlatform(moving, g, materials);
+  if (sliding) buildSlidingStage(moving, g, materials);
   if (p.showPeople) addPeople(moving, g, materials);
   const routes = buildRopes(parts, moving, ropeGroup, p, g, materials);
   parts.finish();
@@ -65,12 +88,14 @@ export function buildLift(p) {
   const metrics = {
     bom: [...bom.values()],
     steelKg: parts.mass + moving.mass,
-    movingKg: moving.mass + 8,
-    travelMin: drumY + p.drumDiameter / 2000 + 0.23,
-    travelMax: top - guard - 0.1,
+    steelMassHeightKgM: parts.massHeightKgM + moving.massHeightKgM + moving.mass * travelMax,
+    movingKg: moving.mass + ASSUMPTIONS.movingHardwareKg,
+    travelMin,
+    travelMax,
+    mastHeadAboveDeck,
+    drumHalfWidthM,
     supportHalfWidth: postX + supportExtension,
     supportHalfDepth: postZ + supportExtension,
-    supportHalfSpan: Math.min(postX, postZ) + supportExtension,
     mastBaseHeight: start,
   };
   const anchors = {
@@ -93,6 +118,7 @@ export function buildLift(p) {
     }
     for (const route of routes) route.update(deckHeight);
     anchors.platform.set(pw / 2, deckHeight + 0.12, pd / 2);
+    if (sliding) anchors.mast.set(-postX, deckHeight + mastHeadAboveDeck * 0.77, innerZ);
     group.updateMatrixWorld(true);
   }
   setTravel(0.64);

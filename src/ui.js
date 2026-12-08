@@ -1,5 +1,5 @@
 import { GROUPS, PRESETS } from './params.js';
-import { FORMULAS } from './calc.js';
+import { formulasFor } from './calc.js';
 import { icon } from './icons.js';
 
 export const $ = (id) => document.getElementById(id);
@@ -44,7 +44,7 @@ function fieldHTML(field) {
     </div>`;
   }
   const number = `<div class="num">
-    <input ${attrs} type="number" min="${min}" max="${max}" step="${step}" aria-label="${label} en ${unit}">
+    <input ${attrs} type="number" min="${min}" max="${max}" step="${step}" aria-label="${unit ? label + ' en ' + unit : label}">
     <span>${unit}</span>
   </div>`;
   if (key === 'mastHeight')
@@ -67,7 +67,7 @@ export function buildControls(change) {
     ({ id, label, fields }) =>
       `<details name="param-groups" class="param-group" ${id === 'mast' ? 'open' : ''}>
         <summary>
-          ${icon(id, 16)}<span>${label}</span>${id === 'finish' ? '<i id="color-dot"></i>' : ''}
+          ${icon(({ stability: 'base', criteria: 'chart' })[id] || id, 16)}<span>${label}</span>${id === 'finish' ? '<i id="color-dot"></i>' : ''}
           <span class="chev">${icon('down', 13)}</span>
         </summary>
         <div class="group-fields">${fields.map(fieldHTML).join('')}</div>
@@ -110,31 +110,50 @@ export function syncControls(p, preset) {
   $('fields')
     .querySelectorAll('[data-color]')
     .forEach((el) => el.setAttribute('aria-pressed', String(el.dataset.color === p.color)));
+  $('param-outriggerLength').disabled = !p.outriggers;
+  $('param-moduleLength').disabled = p.mastType === 'sliding';
   $('color-dot').style.background = p.color;
 }
 
 export function renderResults(p, calc) {
-  const cards = [
-    [
-      'tension',
-      'Tensión por cable',
-      fmt(calc.tensionKN, 2),
-      'kN',
-      `${p.cableCount} cables · Ø ${p.cableDiameter} mm`,
-    ],
-    ['shield', 'Factor de seguridad', fmt(calc.safetyFactor, 1), '×', 'Rotura / tensión de cable'],
-    ['speed', 'Velocidad de izaje', fmt(calc.speedMMin, 2), 'm/min', `Reducción ${p.reduction}:1`],
-    ['weight', 'Masa de acero', fmt(calc.steelKg, 1), 'kg', 'Estructura y plataforma'],
+  const stateNames = { ok: 'En referencia', amber: 'Aviso', red: 'Fuera de referencia' };
+  const mainValues = {
+    cable: ['shield', 'FS con un cable flojo', fmt(calc.slackSafetyFactor, 1), '×'],
+    power: ['drive', 'Potencia de diseño', fmt(calc.requiredKW, 2), `/ ${fmt(calc.installedKW, 1)} kW`],
+    stability: ['base', 'Relación de vuelco', fmt(calc.stabilityRatio, 2), '×'],
+    pulley: ['ropes', 'Poleas · D/d mínimo', fmt(calc.pulleyRatio, 1), ''],
+  };
+  const cards = Object.entries(mainValues).map(([key, [glyph, label, value, unit]]) => {
+    const { status, detail } = calc.criteria[key];
+    return `<article class="metric" data-criterion="${key}" data-state="${status}">
+      <div class="metric-label"><span class="metric-icon">${icon(glyph, 16)}</span>${label}</div>
+      <div class="metric-reading">
+        <div class="metric-value">${value}<span>${unit}</span></div>
+        <span class="state-label">${stateNames[status]}</span>
+      </div>
+      <p>${detail}</p>
+    </article>`;
+  });
+  const secondary = ['drum', 'fleet', 'slenderness'].map((key) => {
+    const { label, status, detail } = calc.criteria[key];
+    return `<article class="metric-secondary" data-criterion="${key}" data-state="${status}">
+      <div><b>${label}</b><span class="state-label">${stateNames[status]}</span></div>
+      <p>${key === 'drum' ? fmt(calc.drumTurns, 1) + ' vueltas · ' : ''}${detail}</p></article>`;
+  });
+  $('metrics').innerHTML = cards.join('') + `<div class="secondary-criteria">${secondary.join('')}</div>`;
+  const flagged = Object.values(calc.criteria).filter((criterion) => criterion.status !== 'ok');
+  $('design-status').dataset.state = calc.designStatus;
+  $('design-status').textContent = flagged.length ? `${flagged.length} por revisar` : 'En referencia';
+  const names = flagged.map(({ label }) => label);
+  $('criteria-summary').textContent = new Intl.ListFormat('es', { type: 'conjunction' }).format(names);
+  const operating = [
+    ['Tensión nominal por cable', fmt(calc.tensionKN, 2) + ' kN'],
+    ['Tensión con un cable flojo', fmt(calc.slackTensionKN, 2) + ' kN'],
+    ['Velocidad de izaje', fmt(calc.speedMMin, 2) + ' m/min'],
+    ['Masa de acero', fmt(calc.steelKg, 1) + ' kg'],
   ];
-  $('metrics').innerHTML = cards
-    .map(
-      ([glyph, label, value, unit, note]) =>
-        `<article class="metric">
-          <div class="metric-label"><span class="metric-icon">${icon(glyph, 15)}</span>${label}</div>
-          <div class="metric-value">${value}<span>${unit}</span></div><p>${note}</p>
-        </article>`
-    )
-    .join('');
+  $('operating-results').innerHTML = operating.map(([label, value]) =>
+    `<div><span>${label}</span><strong>${value}</strong></div>`).join('');
   const measure = (n) => (Number.isFinite(n) ? fmt(n, 2) : '—');
   const rows = calc.bom
     .map(
@@ -164,26 +183,44 @@ export function showDialog(title, html) {
 
 export function showEngineering(c, p) {
   const data = [
-    ['Tensión por cable', fmt(c.tensionKN, 2) + ' kN'],
-    ['Rotura estimada', fmt(c.breakingKN, 1) + ' kN'],
+    ['Tensión nominal por cable', fmt(c.tensionKN, 3) + ' kN'],
+    ['Con un cable flojo', fmt(c.slackTensionKN, 3) + ' kN'],
+    ['Rotura estimada del cable', fmt(c.breakingKN, 2) + ' kN'],
+    ['Rotura con terminal', fmt(c.effectiveBreakingKN, 2) + ' kN'],
+    ['FS nominal con terminal', fmt(c.safetyFactor, 2)],
+    ['FS con un cable flojo', fmt(c.slackSafetyFactor, 2)],
+    ['Menor D/d de polea', fmt(c.pulleyRatio, 2)],
     ['Masa móvil sin carga', fmt(c.movingKg, 1) + ' kg'],
     ['Carga útil', fmt(p.payload) + ' kg'],
-    ['Potencia requerida', fmt(c.requiredKW, 2) + ' kW', c.powerReserveKW < 0],
+    ['Velocidad de izaje', fmt(c.speedMMin, 2) + ' m/min'],
+    ['Carrera vertical', fmt(c.strokeM, 3) + ' m'],
+    ['Tiempo de trayecto a ×1', fmt(c.tripSeconds, 1) + ' s'],
+    ['Potencia en régimen', fmt(c.runningKW, 2) + ' kW'],
+    ['Potencia de diseño', fmt(c.requiredKW, 2) + ' kW'],
     ['Potencia instalada', fmt(p.motorPower, 1) + ' kW'],
+    ['Reserva sobre potencia instalada', fmt(c.powerReservePct, 1) + ' %'],
     ['Régimen del tambor', fmt(c.drumRpm, 1) + ' rpm'],
     ['Par en el tambor', fmt(c.drumTorqueNm, 1) + ' N·m'],
+    ['Vueltas de trabajo por cable', fmt(c.drumTurns, 2)],
+    ['Ancho ocupado / disponible por cable', fmt(c.occupiedWidthMm, 1) + ' / ' + fmt(c.availableWidthMm, 1) + ' mm'],
+    ['Ángulo máximo de desvío', fmt(c.fleetAngleDeg, 2) + '°'],
+    ['Brazo de apoyo mínimo', fmt(c.supportLeverM, 3) + ' m'],
+    ['Momento por viento', fmt(c.windMomentKNm, 2) + ' kN·m'],
+    ['Momento por excentricidad', fmt(c.eccentricMomentKNm, 2) + ' kN·m'],
+    ['Momento por inclinación', fmt(c.slopeMomentKNm, 2) + ' kN·m'],
+    ['Momento por fuerza manual', fmt(c.manualMomentKNm, 2) + ' kN·m'],
     ['Momento estabilizante', fmt(c.stabilizingKNm, 2) + ' kN·m'],
     ['Momento volcante', fmt(c.overturningKNm, 2) + ' kN·m'],
-    ['Relación estabilizante / volcante', fmt(c.stabilityRatio, 2) + ' ×', c.stabilityRatio <= 1],
-    ['Brazo de apoyo mínimo', fmt(c.supportLeverM, 2) + ' m'],
+    ['Relación estabilizante / volcante', fmt(c.stabilityRatio, 2) + ' ×'],
+    ['Esbeltez altura / base efectiva', fmt(c.slenderness, 2)],
   ];
   const points = data
     .map(
-      ([label, value, flag]) => `
-    <div class="data-point ${flag ? 'attention' : ''}"><small>${label}</small><b>${value}</b></div>`
+      ([label, value]) => `
+    <div class="data-point"><small>${label}</small><b>${value}</b></div>`
     )
     .join('');
-  const formulas = FORMULAS.map(
+  const formulas = formulasFor(p).map(
     ({ title, formula, assumption, source }) => `
     <article class="formula">
       <b>${title}</b><code>${formula}</code><p>${assumption}</p>
@@ -210,8 +247,8 @@ export function showQA(report) {
     )
     .join('');
   showDialog(
-    'Autodiagnóstico del modelo',
-    `<p class="small-note">${passed} de ${report.results.length} comprobaciones de geometría y cálculo correctas.</p>${rows}`
+    'Integridad del modelo',
+    `<p class="small-note">${passed} de ${report.results.length} controles de geometría, recorrido e inventario correctos.</p>${rows}`
   );
 }
 
@@ -225,22 +262,22 @@ export function showGuide() {
     [
       'orbit',
       'Inspecciona el modelo',
-      'Arrastra para orbitar. Usa la rueda para acercarte y el botón derecho para desplazar la vista. En pantalla táctil, usa un dedo para girar y dos para ampliar o desplazar.',
+      'Arrastra para orbitar. Usa la rueda para acercarte y el botón derecho para desplazar la vista. En pantalla táctil, desliza para recorrer la página. Activa «Girar modelo» para orbitar con un dedo o ampliar con dos y «Terminar giro» para volver al desplazamiento.',
     ],
     [
       'fit',
       'Recupera una vista',
-      'Elige Isométrica, Frente, Lateral o Planta en el selector de vista. Encuadrar centra el modelo. Las herramientas de etiqueta y rejilla controlan las ayudas de dibujo.',
+      'Elige una vista en el selector o usa «Seguir plataforma» para inspeccionar el carro durante el ascenso. Encuadrar muestra la torre completa. Las herramientas de etiqueta y rejilla controlan las ayudas de dibujo.',
     ],
     [
       'play',
       'Mueve la plataforma',
-      'Pausa o reproduce el izaje. Arrastra el control de recorrido para inspeccionar una posición. La cota del piso se mide desde el suelo.',
+      'Pausa o reproduce el izaje a ×1, ×5 o ×10. El multiplicador solo afecta a la reproducción. Arrastra el control de recorrido para inspeccionar una posición. La cota del piso se mide desde el suelo.',
     ],
     [
       'chart',
       'Consulta el cálculo',
-      'Ver cálculo reúne potencia, velocidades, momentos, fórmulas y supuestos. Abre Autodiagnóstico en el panel de parámetros para inspeccionar las comprobaciones.',
+      'Las tarjetas comparan los resultados con los criterios orientativos de Parámetros. «Ver cálculo» muestra las magnitudes y sus supuestos. «Integridad del modelo» comprueba la geometría y el recorrido.',
     ],
     [
       'download',

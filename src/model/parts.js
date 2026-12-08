@@ -1,12 +1,13 @@
 // Piezas en metros. Los lotes comparten material y se pueden exportar como mallas GLB.
 import * as THREE from 'three';
+import { ASSUMPTIONS } from '../assumptions.js';
 
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const up = V(0, 1, 0);
 const geometryCache = new Map();
 const boxGeometry = new THREE.BoxGeometry(1, 1, 1);
 const cylinderGeometry = new THREE.CylinderGeometry(1, 1, 1, 20);
-export const steelDensity = 7850;
+const { steelDensity } = ASSUMPTIONS;
 
 export function palette(color) {
   const metal = (name, value, metalness, roughness) =>
@@ -73,15 +74,17 @@ export class Parts {
     this.moving = moving;
     this.batches = new Map();
     this.mass = 0;
+    this.massHeightKgM = 0;
   }
 
-  register(name, mass, length = 0) {
+  register(name, mass, centerY, length = 0) {
     const row = this.bom.get(name) || { name, material: 'Acero', quantity: 0, lengthM: 0, massKg: 0 };
     row.quantity++;
     row.lengthM += length;
     row.massKg += mass;
     this.bom.set(name, row);
     this.mass += mass;
+    this.massHeightKgM += mass * centerY;
   }
 
   add(geometry, material, position, rotation, scale) {
@@ -109,7 +112,7 @@ export class Parts {
 
   box(c, size, material, name) {
     this.add(boxGeometry, material, c, new THREE.Quaternion(), size);
-    if (name) this.register(name, steelDensity * size.x * size.y * size.z);
+    if (name) this.register(name, steelDensity * size.x * size.y * size.z, c.y);
   }
 
   cylinder(a, b, r, material, name) {
@@ -117,7 +120,7 @@ export class Parts {
       length = axis.length();
     const q = new THREE.Quaternion().setFromUnitVectors(up, axis.normalize());
     this.add(cylinderGeometry, material, a.clone().lerp(b, 0.5), q, V(r, length, r));
-    if (name) this.register(name, steelDensity * Math.PI * r * r * length, length);
+    if (name) this.register(name, steelDensity * Math.PI * r * r * length, (a.y + b.y) / 2, length);
   }
 
   beam(name, a, b, w, d, t, material, normal) {
@@ -132,7 +135,7 @@ export class Parts {
     const c = a.clone().lerp(b, 0.5);
     const mass = steelDensity * (w * d - (w - 2 * t) * (d - 2 * t)) * length;
     this.add(hollowSection(w, d, t), material, c, q, V(1, length, 1));
-    this.register(name, mass, length);
+    this.register(name, mass, c.y, length);
     this.members.push({
       name,
       a: a.clone(),

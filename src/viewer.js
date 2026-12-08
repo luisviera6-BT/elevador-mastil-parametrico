@@ -2,13 +2,13 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const DIRECTIONS = {
-  iso: new THREE.Vector3(0.55, 0.68, 1.15).normalize(),
+  iso: new THREE.Vector3(0.78, 1.25, 1.1).normalize(),
   front: new THREE.Vector3(0, 0, 1),
   side: new THREE.Vector3(1, 0, 0),
   top: new THREE.Vector3(0, 1, 0.0001).normalize(),
 };
 
-// A fine orthographic grid on the XZ plane. Distances and divisions are in metres.
+// Rejilla sobre el plano XZ con distancias en metros.
 function makeGrid() {
   const material = new THREE.ShaderMaterial({
     transparent: true,
@@ -44,7 +44,7 @@ function makeGrid() {
   return grid;
 }
 
-// Large diffuse light sources give metal a legible reflection, including in offline demos.
+// Los reflejos del acero proceden de una textura local.
 function makeStudioMap() {
   const width = 64,
     height = 32;
@@ -112,7 +112,6 @@ export function createViewer(container, { onFrame, onViewChange } = {}) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const canvas = renderer.domElement;
-  canvas.style.cssText = 'display:block;width:100%;height:100%;touch-action:none;';
   canvas.setAttribute(
     'aria-label',
     'Modelo 3D del elevador. Arrastra para orbitar, usa la rueda para acercar o alejar.'
@@ -120,6 +119,13 @@ export function createViewer(container, { onFrame, onViewChange } = {}) {
   container.append(canvas);
   camera.position.copy(DIRECTIONS.iso).multiplyScalar(24);
   const controls = new OrbitControls(camera, canvas);
+  // OrbitControls instala touch-action en línea. Por defecto el gesto vertical desplaza la página.
+  let touchOrbit = false;
+  canvas.style.touchAction = 'pan-y';
+  const reserveTouch = (event) => {
+    if (event.pointerType === 'touch' && !touchOrbit) event.stopImmediatePropagation();
+  };
+  canvas.addEventListener('pointerdown', reserveTouch, { capture: true });
   controls.enableDamping = true;
   controls.dampingFactor = 0.13;
   controls.rotateSpeed = 0.72;
@@ -151,9 +157,11 @@ export function createViewer(container, { onFrame, onViewChange } = {}) {
   scene.add(shadows);
 
   let model,
+    envelope = [],
     width = 1,
     height = 1,
-    viewHeight = 10;
+    viewHeight = 10,
+    deckCenterY = 0;
   let frame = 0,
     lastTime = 0,
     dirty = true,
@@ -179,16 +187,17 @@ export function createViewer(container, { onFrame, onViewChange } = {}) {
 
   function fit() {
     if (!model) return;
-    // Flush residual drag damping so selecting a saved view stops the previous gesture.
+    // Al elegir una vista se descarta la inercia del último gesto.
     controls.enableDamping = false;
     controls.update();
     controls.enableDamping = true;
     const corners = geometryCorners(model);
+    corners.push(...envelope);
     if (!corners.length) return;
     const bounds = new THREE.Box3().setFromPoints(corners);
     const center = bounds.getCenter(new THREE.Vector3());
     const span = bounds.min.distanceTo(bounds.max);
-    const direction = DIRECTIONS[view] || camera.position.clone().sub(controls.target).normalize();
+    const direction = view === 'deck' ? DIRECTIONS.iso : DIRECTIONS[view] || camera.position.clone().sub(controls.target).normalize();
     camera.position.copy(center).addScaledVector(direction, Math.max(12, span * 2.7));
     camera.lookAt(center);
     camera.updateMatrixWorld();
@@ -202,7 +211,13 @@ export function createViewer(container, { onFrame, onViewChange } = {}) {
     projected.getCenter(uv);
     center.addScaledVector(right, uv.x).addScaledVector(up, uv.y);
     projected.getSize(uv);
-    viewHeight = Math.max(uv.y, (uv.x * height) / width) / 0.923;
+    // La coronación móvil necesita margen para distinguir los dos pórticos al final del recorrido.
+    const coverage = envelope.length ? 0.90 : 0.965;
+    viewHeight = Math.max(uv.y, (uv.x * height) / width) / coverage;
+    if (view === 'deck') {
+      center.set(0, deckCenterY, 0);
+      viewHeight = Math.max(3, (uv.x * height) / width * 1.15);
+    }
     camera.zoom = 1;
     controls.target.copy(center);
     camera.position.copy(center).addScaledVector(direction, Math.max(12, span * 2.7));
@@ -215,15 +230,16 @@ export function createViewer(container, { onFrame, onViewChange } = {}) {
   }
 
   function setView(id) {
-    if (!Object.hasOwn(DIRECTIONS, id)) return;
+    if (id !== 'deck' && !Object.hasOwn(DIRECTIONS, id)) return;
     view = id;
     fit();
     onViewChange?.(id);
   }
 
-  function setModel(object, { fit: autoFit = true } = {}) {
+  function setModel(object, { fit: autoFit = true, envelope: extentPoints = [] } = {}) {
     if (model) scene.remove(model);
     model = object;
+    envelope = extentPoints.map((xyz) => new THREE.Vector3(...xyz));
     scene.add(object);
     object.traverse((node) => {
       if (node.isMesh) {
@@ -271,7 +287,7 @@ export function createViewer(container, { onFrame, onViewChange } = {}) {
     lastTime = time;
     controls.update();
     camera.updateMatrixWorld();
-    const changed = onFrame?.(delta);
+    const changed = onFrame?.(delta, dirty);
     if (dirty || changed) {
       renderer.render(scene, camera);
       dirty = false;
@@ -285,13 +301,27 @@ export function createViewer(container, { onFrame, onViewChange } = {}) {
   return {
     setModel,
     setView,
-    fit,
+    fit() {
+      if (view === 'deck') setView('iso');
+      else fit();
+    },
+    followPlatform(centerY) {
+      deckCenterY = centerY;
+      if (view !== 'deck' || controls.target.y === centerY) return;
+      camera.position.y += centerY - controls.target.y;
+      controls.target.y = centerY;
+      camera.updateMatrixWorld();
+      render();
+    },
+    setTouchOrbit(enabled) {
+      touchOrbit = enabled;
+      canvas.style.touchAction = enabled ? 'none' : 'pan-y';
+    },
     render,
     canvas,
     camera,
     captureDetail(center, span = 0.57) {
-      // A second orthographic camera shares the renderer. Only parameter edits
-      // produce a new still, so the inset adds no work to animation frames.
+      // La cámara de detalle comparte el renderizador y genera una imagen al editar los parámetros.
       const widthPx = 720,
         heightPx = 420;
       const halfY = (span * heightPx) / widthPx / 2;
@@ -348,6 +378,7 @@ export function createViewer(container, { onFrame, onViewChange } = {}) {
     },
     dispose() {
       cancelAnimationFrame(frame);
+      canvas.removeEventListener('pointerdown', reserveTouch, { capture: true });
       observer.disconnect();
       controls.dispose();
       for (const object of [grid, shadows]) {

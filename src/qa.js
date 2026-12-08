@@ -113,23 +113,25 @@ export function runDiagnostics(p, lift, estimate) {
       ? good(`${rows.length} partidas de acero, ${format(mass, 1)} kg en total.`)
       : bad('Las masas de las partidas de acero no reproducen el total.');
   });
-  check('Resultados numéricos', () => {
-    const values = Object.entries(estimate)
-      .filter(([key]) => key !== 'bom')
-      .map(([, value]) => value);
-    return values.length > 0 &&
-      values.every(Number.isFinite) &&
-      estimate.tensionKN > 0 &&
-      estimate.stabilityRatio > 0
-      ? good('Tensión, velocidad, potencia y momentos finitos.')
-      : bad('Se detectó un valor fuera del dominio del cálculo.');
+  check('Carriles entre bridas', () => {
+    const half = lift.metrics.drumHalfWidthM;
+    const xs = lift.routes.map(({ anchor }) => anchor.x).sort((a, b) => a - b);
+    const diameter = p.cableDiameter / 1000;
+    const fits = xs.every((x, i) =>
+      Math.abs(x) + diameter / 2 <= half + tolerance && (i === 0 || x - xs[i - 1] >= diameter - tolerance)
+    );
+    return fits
+      ? good(`${xs.length} salidas de cable diferenciadas entre las bridas del tambor.`)
+      : bad('Un punto de salida rebasa la brida o invade el tendido vecino.');
   });
-  check('Equilibrio de potencia', () => {
-    const inputW = estimate.requiredKW * 1000 * p.efficiency;
-    const outputW = (estimate.drumTorqueNm * 2 * Math.PI * estimate.drumRpm) / 60;
-    return Math.abs(inputW - outputW) <= 1e-7 * Math.max(1, inputW)
-      ? good('El par y las rpm del tambor reproducen la potencia de izaje.')
-      : bad('La potencia transmitida difiere de la potencia de elevación.');
+  check('Radios y tramos de entrada', () => {
+    const valid = lift.routes.every(({ points, pulleys }) =>
+      pulleys.every(({ radius }) => Number.isFinite(radius) && radius > p.cableDiameter / 2000) &&
+      points[0].distanceTo(points[pulleys[0].start]) > tolerance
+    );
+    return valid
+      ? good('Poleas de radio positivo y tramo libre entre tambor y primera guía.')
+      : bad('Falta un tramo de entrada o el cable rebasa el radio primitivo de una polea.');
   });
   return { passed: results.every((result) => result.passed), results };
 }

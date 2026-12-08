@@ -31,7 +31,6 @@ const dimension = svgElement('g', { class: 'dimension' }, $('leaders'));
 const dimPath = svgElement('path', {}, dimension);
 const dimDetail = svgElement('path', { class: 'projection-line' }, dimension);
 const dimText = svgElement('text', { 'text-anchor': 'middle' }, dimension);
-const dimPositions = {};
 const attr = (el, name, val) => {
   const s = String(val);
   if (el.getAttribute(name) !== s) el.setAttribute(name, s);
@@ -43,7 +42,7 @@ function placeLabel(viewer, anchor, index, w, h, small) {
   box.hidden = !visible;
   path.style.display = dot.style.display = visible ? '' : 'none';
   if (!visible) return;
-  const dx = index === 0 ? 1 : -1;
+  const dx = a.x < w / 2 ? -1 : 1;
   const gap = small ? (index === 0 ? 57 : 46) : clamp(w * 0.105, 68, 135);
   const bw = box.offsetWidth,
     bh = box.offsetHeight;
@@ -94,7 +93,9 @@ export function refreshAnnotations(viewer, lift, p) {
   const base = lift.metrics.mastBaseHeight;
   const leftX = -(p.baseWidth - p.tubeSize) / 2000,
     leftZ = (p.baseDepth - p.tubeSize) / 2000;
-  const top = viewer.project([leftX, base + p.mastHeight, leftZ]),
+  const sliding = p.mastType === 'sliding';
+  const height = sliding ? lift.deckHeight + lift.metrics.mastHeadAboveDeck - base : p.mastHeight;
+  const top = viewer.project([leftX, base + height, leftZ]),
     bottom = viewer.project([leftX, base, leftZ]);
   const show = w > 670 && top.visible && bottom.visible && bottom.y - top.y > h * 0.4;
   dimension.style.display = show ? '' : 'none';
@@ -104,7 +105,7 @@ export function refreshAnnotations(viewer, lift, p) {
     yb = Math.round(bottom.y);
   attr(dimPath, 'd', `M${x},${yt} V${yb} M${x - 4},${yt} h8 M${x - 4},${yb} h8`);
   const moduleTicks = [];
-  for (let elevation = p.moduleLength; elevation < p.mastHeight; elevation += p.moduleLength) {
+  for (let elevation = p.moduleLength; !sliding && elevation < height; elevation += p.moduleLength) {
     const y = yb + ((yt - yb) * elevation) / p.mastHeight;
     moduleTicks.push(`M${x - 2},${y.toFixed(1)}h4`);
   }
@@ -114,8 +115,6 @@ export function refreshAnnotations(viewer, lift, p) {
     `M${x + 3},${yt}H${Math.round(top.x) - 8} M${x + 3},${yb}H${Math.round(bottom.x) - 8} ${moduleTicks.join(' ')}`
   );
   attr(dimText, 'transform', `translate(${x - 7} ${(yb + yt) / 2}) rotate(-90)`);
-  if (dimPositions.height !== p.mastHeight) {
-    dimText.textContent = 'H ' + fmt(p.mastHeight, 1) + ' m';
-    dimPositions.height = p.mastHeight;
-  }
+  const label = 'H ' + fmt(height, 1) + ' m';
+  if (dimText.textContent !== label) dimText.textContent = label;
 }

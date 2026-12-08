@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/verify.mjs",
+    "pretest": "npm run build:file",
+    "test": "node --test tests/calc.test.mjs && node tests/verify.mjs",
+    "capturas": "node tests/verify.mjs --capturas",
+    "docs:calculo": "node scripts/update-readme.mjs",
     "build:file": "node scripts/build-file.mjs"
   },
   "devDependencies": {

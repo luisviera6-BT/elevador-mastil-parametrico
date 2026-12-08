@@ -28,14 +28,15 @@ export function buildWinch(parts, p, g, m) {
   const r = p.drumDiameter / 2000,
     y = g.drumY,
     z = 0;
-  const half = g.pw * 0.36 + 0.045;
-  parts.cylinder(V(-half, y, z), V(half, y, z), r - 0.004, m.chassis);
-  // Espiras metálicas simplificadas sobre las gargantas solidarias de un único tambor.
+  const half = g.drumHalfWidthM;
+  const pitch = p.cableDiameter / 1000;
+  parts.cylinder(V(-half, y, z), V(half, y, z), r - pitch / 2, m.chassis);
+  // Estrías del tambor común. D es el diámetro primitivo de la primera capa.
   const len = half * 2,
-    n = Math.round(len / 0.016);
+    n = Math.floor(len / pitch);
   for (let i = 0; i < n; i++) {
     const cx = -half + ((i + 0.5) * len) / n;
-    parts.cylinder(V(cx - 0.006, y, z), V(cx + 0.006, y, z), r, m.steel);
+    parts.cylinder(V(cx - pitch * 0.27, y, z), V(cx + pitch * 0.27, y, z), r - pitch * 0.25, m.steel);
   }
   for (const sx of signs) {
     const x = sx * half;
@@ -106,26 +107,14 @@ function cableLine(points, radius, material) {
 
 export function buildRopes(parts, platform, ropeGroup, p, g, m) {
   const routes = [];
-  // Con cuatro cables, cada par de gargantas del tambor alimenta una esquina.
-  // Con dos, los puntos de suspensión son diametralmente opuestos.
-  const lanes =
-    p.cableCount === 4
-      ? [
-          [-0.3, -1],
-          [-0.22, 1],
-          [0.22, -1],
-          [0.3, 1],
-        ]
-      : [
-          [-0.27, -1],
-          [0.27, 1],
-        ];
-  for (const [fraction, side] of lanes) {
-    const x = g.pw * fraction,
-      r = g.headRadius,
-      guideRadius = 0.048;
-    const yBase = g.drumY + p.drumDiameter / 2000 + p.cableDiameter / 2000 + guideRadius,
-      yHead = g.top + 0.17;
+  // Cada tendido tiene un carril de igual ancho entre las dos bridas.
+  const laneWidth = (2 * g.drumHalfWidthM) / p.cableCount;
+  for (let i = 0; i < p.cableCount; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const x = -g.drumHalfWidthM + (i + 0.5) * laneWidth;
+    const r = g.headRadius, guideRadius = g.guideRadius;
+    const yBase = g.drumY + p.drumDiameter / 2000 + guideRadius;
+    const yHead = g.top + 0.064 + Math.max(0.106, r + 0.012);
     const outer = g.headZ + r,
       attach = g.headZ - r;
     const zg = side * (outer - guideRadius),
@@ -156,16 +145,22 @@ export function buildRopes(parts, platform, ropeGroup, p, g, m) {
     arc(yBase, outer - guideRadius, guideRadius, -Math.PI / 2, 0);
     arc(yHead, g.headZ, r, 0, Math.PI);
     const movingIndices = [];
-    const eyeY = 0.13;
+    const mountY = g.sliding ? g.footY + 0.085 : 0;
+    const eyeY = mountY + 0.13;
     let fixedEnd = null;
     if (p.reeving === 2) {
-      const mr = r * 0.82,
+      const mr = g.movingRadius,
         centerZ = attach - mr;
       const first = points.length;
       arc(eyeY, centerZ, mr, 0, -Math.PI, true);
       for (let i = first; i < points.length; i++) movingIndices.push([i, points[i].y]);
       wheel(platform, x, eyeY, side * centerZ, mr, m, true);
-      platform.box(V(x, 0.025, side * centerZ), V(0.102, 0.05, 0.081), m.chassis, 'Anclaje de plataforma');
+      if (g.sliding) {
+        const span = centerZ - g.innerZ;
+        platform.box(V(x, mountY - 0.012, side * (g.innerZ + span / 2)),
+          V(0.061, 0.024, span + 0.04), m.chassis, 'Ménsula de polea móvil');
+      }
+      platform.box(V(x, mountY + 0.025, side * centerZ), V(0.102, 0.05, 0.081), m.chassis, 'Anclaje de plataforma');
       fixedEnd = V(x, yHead - 0.1, side * (centerZ - mr));
       points.push(fixedEnd.clone());
       parts.box(
@@ -185,7 +180,7 @@ export function buildRopes(parts, platform, ropeGroup, p, g, m) {
       movingIndices.push([points.length - 1, eyeY]);
       for (const sx of signs)
         platform.box(
-          V(x + sx * 0.021, 0.063, side * attach),
+          V(x + sx * 0.021, mountY + 0.063, side * attach),
           V(0.013, 0.126, 0.04),
           m.steel,
           'Oreja de anclaje'
@@ -197,7 +192,7 @@ export function buildRopes(parts, platform, ropeGroup, p, g, m) {
     const line = cableLine(points, (p.cableDiameter / 2000) * 2.2, m.rope);
     line.mesh.name = 'Cable ' + (routes.length + 1);
     ropeGroup.add(line.mesh);
-    const anchor = V(x, g.drumY + p.drumDiameter / 2000 + p.cableDiameter / 2000, 0);
+    const anchor = V(x, g.drumY + p.drumDiameter / 2000, 0);
     const end = fixedEnd?.clone() || V(x, eyeY, side * attach);
     const route = {
       points,

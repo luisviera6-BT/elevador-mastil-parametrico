@@ -1,40 +1,39 @@
 .sheave-detail {
   position: absolute;
-  right: 63px;
-  bottom: 17px;
+  right: 19px;
+  bottom: 13px;
   width: max-content;
-  color: #485044;
+  color: #dde7de;
 }
 .sheave-card {
-  width: 154px;
+  width: 180px;
   overflow: hidden;
-  border: 1px solid #cfd3c6;
+  border: 1px solid #63716c;
   border-radius: 6px;
-  background: #f9f9f3;
-  box-shadow: 0 2px 5px #30382709;
+  background: #303c39;
 }
 .sheave-caption {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 23px;
-  padding: 0 4px 0 8px;
-  border-bottom: 1px solid #d8dacf;
-  font: 500 8px var(--mono);
+  min-height: 25px;
+  padding: 2px 4px 2px 9px;
+  border-bottom: 1px solid #58655f;
+  font: 500 11px var(--mono);
   text-transform: uppercase;
-  letter-spacing: 0.7px;
+  letter-spacing: 0.5px;
 }
 .sheave-hide,
 .sheave-expand {
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 23px;
+  height: 23px;
   border-radius: 3px;
 }
 .sheave-hide:hover,
 .sheave-toggle:hover {
-  background: #e9ece1;
+  background: #49544c;
 }
 .sheave-preview {
   position: relative;
@@ -53,17 +52,20 @@
   position: absolute;
   right: 3px;
   bottom: 3px;
-  background: #fafaf1da;
+}
+.sheave-toggle,
+.sheave-expand {
+  color: #e4eae2;
+  background: #35413cdd;
 }
 .sheave-toggle {
   display: none;
   align-items: center;
   gap: 5px;
   padding: 5px 8px;
-  border: 1px solid #cfd3c6;
+  border: 1px solid #67756b;
   border-radius: 4px;
-  background: #fafaf3ed;
-  font-size: 10px;
+  font-size: 11px;
 }
 .sheave-detail.is-folded .sheave-card {
   display: none;
@@ -75,6 +77,13 @@
   width: min(588px, calc(100vw - 32px));
   padding: 0;
   overflow: hidden;
+  border: 1px solid #cdd4c6;
+  border-radius: 10px;
+  color: #30352d;
+}
+.sheave-dialog::backdrop {
+  background: #20281f66;
+  backdrop-filter: blur(2px);
 }
 .sheave-dialog .dialog-head {
   padding: 12px 16px;
@@ -86,68 +95,22 @@
   border-top: 1px solid var(--line);
   padding: 12px 16px;
   color: #5c6655;
-  font: 10px var(--mono);
+  font: 12px var(--mono);
 }
 @media (max-width: 1100px) {
   .sheave-card {
-    width: 126px;
+    width: 146px;
   }
 }
 @media (max-width: 760px) {
   .sheave-detail {
-    right: 9px;
-    bottom: 9px;
+    right: 8px;
+    bottom: 8px;
   }
   .sheave-card {
     display: none;
   }
   .sheave-toggle {
     display: inline-flex;
-    font-size: 9px;
-  }
-}
-.sheave-detail {
-  right: 19px;
-  bottom: 13px;
-  color: #dde7de;
-}
-.sheave-card {
-  width: 180px;
-  background: #303c39;
-  border-color: #63716c;
-}
-.sheave-caption {
-  font-size: 9px;
-  padding: 2px 4px 2px 9px;
-  border-color: #58655f;
-}
-.sheave-hide:hover,
-.sheave-toggle:hover {
-  background: #49544c;
-}
-.sheave-toggle,
-.sheave-expand {
-  background: #35413cdd;
-  color: #e4eae2;
-  border-color: #67756b;
-}
-.sheave-dialog {
-  border: 1px solid #cdd4c6;
-  border-radius: 10px;
-  color: #30352d;
-}
-.sheave-dialog::backdrop {
-  background: #20281f66;
-  backdrop-filter: blur(2px);
-}
-@media (max-width: 1100px) {
-  .sheave-card {
-    width: 125px;
-  }
-}
-@media (max-width: 760px) {
-  .sheave-detail {
-    right: 8px;
-    bottom: 7px;
   }
 }

@@ -14,7 +14,7 @@ export function buildFrame(parts, p, g, m) {
       tube,
       0.1,
       0.004,
-      m.chassis
+      g.sliding ? m.paint : m.chassis
     );
     parts.beam(
       'Testero de chasis',
@@ -37,10 +37,10 @@ export function buildFrame(parts, p, g, m) {
   }
 
   // Los empalmes separan tramos reales. La última pieza recoge el resto de altura.
-  const count = Math.ceil(p.mastHeight / p.moduleLength);
+  const count = g.sliding ? 1 : Math.ceil(p.mastHeight / p.moduleLength);
   for (let i = 0; i < count; i++) {
     const low = start + i * p.moduleLength,
-      high = Math.min(top, low + p.moduleLength);
+      high = g.sliding ? top : Math.min(top, low + p.moduleLength);
     for (const sx of signs)
       for (const sz of signs) {
         const x = sx * postX,
@@ -84,7 +84,7 @@ export function buildFrame(parts, p, g, m) {
     // Las X se cruzan en planos distintos. Las ramas de una K llegan a una
     // placa común, con dos pasadores separados en altura.
     const direction = i % 2 === 0 ? 1 : -1;
-    const lower = low + 0.13,
+    const lower = g.sliding ? low + (high - low) * 0.42 : low + 0.13,
       upper = high - 0.14,
       middle = (low + high) / 2;
     let branches = [[-direction, lower, direction, upper, 0.01]];
@@ -108,7 +108,7 @@ export function buildFrame(parts, p, g, m) {
       for (const [fromSide, fromY, toSide, toY, offset] of branches) {
         const a = at(fromSide, fromY, offset),
           b = at(toSide, toY, offset);
-        parts.beam('Diagonal de arriostramiento', a, b, 0.017, 0.036, 0.002, m.paint, normal);
+        parts.beam('Diagonal de arriostramiento', a, b, 0.017, 0.036, 0.002, g.sliding ? m.chassis : m.paint, normal);
         for (const pos of [a, b]) {
           const out = rear ? V(0, 0, -1) : V(side, 0, 0);
           parts.cylinder(
@@ -125,11 +125,14 @@ export function buildFrame(parts, p, g, m) {
   // La cabecera apoya sobre las columnas, con los travesaños cortados entre largueros.
   const headerWidth = 0.062,
     yHead = top + 0.032;
+  const capDepth = Math.max(halfD, g.headZ + 0.024);
+  // En las guías corredizas la cabecera va por fuera para dejar pasar el marco superior.
+  const capX = g.sliding ? halfW + headerWidth / 2 : postX;
   for (const s of signs) {
     parts.beam(
       'Larguero de cabecera',
-      V(s * postX, yHead, -halfD),
-      V(s * postX, yHead, halfD),
+      V(s * capX, yHead, -capDepth),
+      V(s * capX, yHead, capDepth),
       headerWidth,
       0.064,
       0.003,
@@ -137,8 +140,8 @@ export function buildFrame(parts, p, g, m) {
     );
     parts.beam(
       'Soporte de poleas',
-      V(-postX + headerWidth / 2, yHead, s * g.headZ),
-      V(postX - headerWidth / 2, yHead, s * g.headZ),
+      V(-capX + headerWidth / 2, yHead, s * g.headZ),
+      V(capX - headerWidth / 2, yHead, s * g.headZ),
       0.048,
       0.064,
       0.003,
@@ -147,6 +150,22 @@ export function buildFrame(parts, p, g, m) {
     );
   }
 
+  if (g.sliding) {
+    for (const sx of signs) for (const sz of signs) {
+      parts.box(V(sx * capX, top - 0.015, sz * postZ), V(headerWidth, 0.03, tube),
+        m.chassis, 'Asiento exterior de cabecera');
+    }
+  }
+  if (!g.sliding) buildLadder(parts, g, p.moduleLength, count, m);
+  for (const sx of signs)
+    for (const sz of signs) {
+      caster(parts, sx * postX, sz * postZ, wheelRadius, g.start - 0.1, m, g.sliding);
+      if (p.outriggers) stabilizer(parts, sx, sz, g, p.outriggerLength / 1000, m);
+    }
+}
+
+function buildLadder(parts, g, moduleLength, count, m) {
+  const { halfW, start, top, postZ } = g;
   // Escalera de servicio en el exterior de una cara, separada de las X.
   const lx = halfW + 0.15,
     lz = postZ * 0.29,
@@ -163,7 +182,7 @@ export function buildFrame(parts, p, g, m) {
       m.steel
     );
     for (let i = 0; i <= count; i++) {
-      const y = Math.min(start + 0.2 + i * p.moduleLength, top - 0.17);
+      const y = Math.min(start + 0.2 + i * moduleLength, top - 0.17);
       parts.box(V((halfW + lx) / 2, y, z), V(lx - halfW, 0.025, 0.03), m.chassis, 'Separador de escalera');
     }
   }
@@ -176,14 +195,9 @@ export function buildFrame(parts, p, g, m) {
       'Peldaño de escalera'
     );
   }
-  for (const sx of signs)
-    for (const sz of signs) {
-      caster(parts, sx * postX, sz * postZ, wheelRadius, g.start - 0.1, m);
-      if (p.outriggers) stabilizer(parts, sx, sz, g, p.outriggerLength / 1000, m);
-    }
 }
 
-function caster(parts, x, z, r, baseBottom, m) {
+function caster(parts, x, z, r, baseBottom, m, brakePedal) {
   const w = Math.max(0.033, r * 0.62),
     y = r;
   // Corona giratoria, horquilla de dos chapas y rueda con cubo de acero.
@@ -191,6 +205,9 @@ function caster(parts, x, z, r, baseBottom, m) {
   for (const s of signs) {
     const hx = x + s * (w / 2 + 0.009);
     parts.box(V(hx, (baseBottom - 0.025 + y) / 2, z), V(0.012, baseBottom - 0.025 - y, 0.042), m.steel);
+  }
+  if (brakePedal) {
+    parts.box(V(x, y + r * 1.04, z + r * 0.72), V(w, 0.006, r * 1.18), m.steel, 'Pedal de rueda');
   }
   parts.cylinder(V(x - w / 2, y, z), V(x + w / 2, y, z), r, m.rubber);
   for (const s of signs) {
@@ -242,6 +259,8 @@ export function buildPlatform(parts, g, m) {
     z = g.pd / 2,
     guard = g.guard,
     tube = 0.032;
+  const toePlate = 0.0025;
+  const railMaterial = g.sliding ? m.chassis : m.bright;
   // El nivel de viaje es la superficie superior de la rejilla; coordenadas locales.
   for (const s of signs) {
     parts.beam(
@@ -262,8 +281,8 @@ export function buildPlatform(parts, g, m) {
       0.003,
       m.chassis
     );
-    parts.box(V(s * (x - 0.006), 0.052, 0), V(0.012, 0.104, g.pd), m.ochre, 'Rodapié de acero');
-    parts.box(V(0, 0.052, s * (z - 0.006)), V(g.pw - 0.024, 0.104, 0.012), m.ochre, 'Rodapié de acero');
+    parts.box(V(s * (x - toePlate / 2), 0.052, 0), V(toePlate, 0.104, g.pd), m.ochre, 'Rodapié de acero');
+    parts.box(V(0, 0.052, s * (z - toePlate / 2)), V(g.pw - 2 * toePlate, 0.104, toePlate), m.ochre, 'Rodapié de acero');
   }
   const gratingWidth = g.pw - 0.1;
   const n = Math.max(2, Math.round(gratingWidth / 0.039));
@@ -285,9 +304,9 @@ export function buildPlatform(parts, g, m) {
         tube,
         tube,
         0.002,
-        m.bright
+        railMaterial
       );
-      parts.box(V(sx * px, guard + 0.003, sz * pz), V(tube + 0.002, 0.006, tube + 0.002), m.bright);
+      parts.box(V(sx * px, guard + 0.003, sz * pz), V(tube + 0.002, 0.006, tube + 0.002), railMaterial);
     }
   for (const s of signs)
     for (const y of [guard * 0.52, guard - tube / 2]) {
@@ -300,7 +319,7 @@ export function buildPlatform(parts, g, m) {
         d,
         d,
         0.002,
-        m.bright
+        railMaterial
       );
       parts.beam(
         'Baranda transversal',
@@ -309,10 +328,11 @@ export function buildPlatform(parts, g, m) {
         d,
         d,
         0.002,
-        m.bright
+        railMaterial
       );
     }
 
+  if (g.sliding) return;
   // Patines de guiado hacia los montantes, por encima de los testeros del carro.
   for (const sx of signs)
     for (const sz of signs) {

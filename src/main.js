@@ -19,14 +19,15 @@ import {
 import { createDetail } from './detail.js';
 import { refreshAnnotations } from './annotations.js';
 
-const viewNames = { iso: 'Isométrica', front: 'Frente', side: 'Lateral', top: 'Planta', custom: 'Libre' };
+const viewNames = { iso: 'Isométrica', front: 'Frente', side: 'Lateral', top: 'Planta', deck: 'Plataforma', custom: 'Libre' };
 let params, lift, calc, report, viewer, detail;
 let preset = 'revj',
   basePreset = 'revj',
   direction = 1;
 let playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+let drawerTrigger;
 let onModelTab = true,
-  overlayStamp = '',
+  playbackRate = Number($('playback-rate').value),
   playbackStamp = '';
 const menus = [
   ['export', 'export-menu'],
@@ -53,28 +54,19 @@ function setPlaying(value) {
   $('play-state').textContent = playing ? 'En movimiento' : 'En pausa';
 }
 
-function frame(dt) {
+function frame(dt, sceneChanged) {
   if (!lift || !onModelTab) return false;
   const moving = playing && !document.hidden;
   if (moving) {
     const stroke = lift.metrics.travelMax - lift.metrics.travelMin;
-    const value = lift.travel + (direction * dt * calc.speedMMin) / (60 * stroke);
+    const value = lift.travel + (direction * dt * playbackRate * calc.speedMMin) / (60 * stroke);
     if (value >= 1 || value <= 0) direction = value >= 1 ? -1 : 1;
     lift.setTravel(clamp(value, 0, 1));
     syncPlayback();
   }
-  const camera = viewer.camera,
-    host = $('canvas-host');
-  const stamp = [
-    ...camera.matrixWorld.elements,
-    ...camera.projectionMatrix.elements,
-    lift.deckHeight,
-    host.offsetWidth,
-    host.offsetHeight,
-  ].join(',');
-  if (stamp !== overlayStamp) {
+  if (moving || sceneChanged) {
+    viewer.followPlatform(lift.deckHeight + params.guardHeight / 2000);
     refreshAnnotations(viewer, lift, params);
-    overlayStamp = stamp;
   }
   return moving;
 }
@@ -92,7 +84,15 @@ function apply(raw, { fit = false, id = 'custom', keepTravel = true } = {}) {
     throw error;
   }
   const previous = lift;
-  viewer.setModel(nextLift.group, { fit: fit || !previous });
+  const sliding = next.mastType === 'sliding';
+  const extendedTop = nextLift.metrics.travelMax + nextLift.metrics.mastHeadAboveDeck;
+  const envelope = sliding ? [
+    [-next.baseWidth / 2000, extendedTop, -next.baseDepth / 2000],
+    [-next.baseWidth / 2000, extendedTop, next.baseDepth / 2000],
+    [next.baseWidth / 2000, extendedTop, -next.baseDepth / 2000],
+    [next.baseWidth / 2000, extendedTop, next.baseDepth / 2000],
+  ] : [];
+  viewer.setModel(nextLift.group, { fit: fit || !previous, envelope });
   lift = nextLift;
   params = next;
   calc = nextCalc;
@@ -100,12 +100,14 @@ function apply(raw, { fit = false, id = 'custom', keepTravel = true } = {}) {
   preset = id;
   if (PRESETS[id]) basePreset = id;
   previous?.dispose();
-  overlayStamp = '';
   syncControls(params, preset);
   renderResults(params, calc);
   $('mat-name').textContent =
     id === 'revj' ? 'REV J' : id === 'custom' ? 'PERSONALIZADO' : PRESETS[id].label.toLocaleUpperCase('es');
-  $('call-mast-val').textContent = fmt(params.mastHeight, 1) + ' m · ' + calc.moduleCount + ' módulos';
+  $('call-mast-title').textContent = sliding ? 'Bastidor deslizante' : 'Mástil modular';
+  $('call-mast-val').textContent = sliding
+    ? 'Máx. ' + fmt(params.mastHeight, 1) + ' m · 2 pórticos'
+    : fmt(params.mastHeight, 1) + ' m · ' + calc.moduleCount + ' módulos';
   $('call-deck-val').textContent = fmt(params.platformWidth) + ' × ' + fmt(params.platformDepth) + ' mm';
   updateQA();
   syncPlayback();
@@ -115,13 +117,13 @@ function apply(raw, { fit = false, id = 'custom', keepTravel = true } = {}) {
 function updateQA() {
   $('qa-status').dataset.passed = report.passed;
   const passed = report.results.filter((x) => x.passed).length;
-  $('qa-line').textContent = passed + '/' + report.results.length + ' comprobaciones correctas';
+  $('qa-line').textContent = passed + '/' + report.results.length + ' controles de integridad';
 }
 
 function changeParam(key, value, editing = false) {
   if (String(params[key]) === String(value)) return;
   try {
-    apply({ ...params, [key]: value }, { fit: key === 'mastHeight' });
+    apply({ ...params, [key]: value }, { fit: ['mastHeight', 'mastType'].includes(key) });
   } catch (error) {
     if (!editing) {
       toast(error.message);
@@ -144,11 +146,12 @@ function closeMenus() {
   }
 }
 
-function openDrawer(open) {
+function openDrawer(open, trigger = $('open-config')) {
   $('config').classList.toggle('is-open', open);
   $('scrim').hidden = !open;
   $('open-config').setAttribute('aria-expanded', String(open));
   if (open) {
+    drawerTrigger = trigger;
     $('config').setAttribute('role', 'dialog');
     $('config').setAttribute('aria-modal', 'true');
     document.body.style.overflow = 'hidden';
@@ -157,7 +160,7 @@ function openDrawer(open) {
     $('config').removeAttribute('role');
     $('config').removeAttribute('aria-modal');
     document.body.style.overflow = '';
-    $('open-config').focus({ preventScroll: true });
+    drawerTrigger?.focus({ preventScroll: true });
   }
 }
 
@@ -170,7 +173,6 @@ function setTab(model) {
   $('views').disabled = $('fullscreen').disabled = !model;
   closeMenus();
   if (model) {
-    overlayStamp = '';
     viewer.render();
   }
 }
@@ -197,6 +199,12 @@ function attachParameterControls() {
     if (!inside) $('dialog').close();
   };
   $('open-config').onclick = () => openDrawer(true);
+  $('edit-criteria').onclick = (event) => {
+    if (matchMedia('(max-width: 900px)').matches) openDrawer(true, event.currentTarget);
+    const field = $('param-minCableFS');
+    field.closest('details').open = true;
+    field.focus();
+  };
   $('close-config').onclick = $('scrim').onclick = () => openDrawer(false);
   matchMedia('(min-width:901px)').addEventListener('change', (e) => {
     if (e.matches && $('config').classList.contains('is-open')) openDrawer(false);
@@ -232,8 +240,9 @@ function attachNavigation() {
       if ($('view-panel').classList.contains('expanded')) $('view-panel').classList.remove('expanded');
     }
     if (e.key === 'Tab' && $('config').classList.contains('is-open')) {
-      const first = $('close-config'),
-        last = $('qa-status');
+      const focusable = [...$('config').querySelectorAll('button, input, select, summary')]
+        .filter((node) => !node.disabled && node.checkVisibility());
+      const first = focusable[0], last = focusable.at(-1);
       if (e.shiftKey && document.activeElement === first) {
         e.preventDefault();
         last.focus();
@@ -284,11 +293,21 @@ function attachViewerControls() {
       if (action === 'grid') viewer.setGridVisible(active);
       if (action === 'tag') {
         $('annotations').hidden = !active;
-        overlayStamp = '';
+        viewer.render();
       }
     }
   };
   $('play').onclick = () => setPlaying(!playing);
+  $('playback-rate').onchange = (e) => {
+    playbackRate = Number(e.target.value);
+  };
+  $('touch-orbit').onclick = (event) => {
+    const button = event.currentTarget;
+    const enabled = button.getAttribute('aria-pressed') === 'false';
+    button.setAttribute('aria-pressed', String(enabled));
+    button.querySelector('span:last-child').textContent = enabled ? 'Terminar giro' : 'Girar modelo';
+    viewer.setTouchOrbit(enabled);
+  };
   $('travel').oninput = (e) => {
     setPlaying(false);
     lift.setTravel(Number(e.target.value) / 1000);
@@ -338,7 +357,6 @@ try {
     onFrame: frame,
     onViewChange: (id) => {
       $('view-name').textContent = viewNames[id];
-      overlayStamp = '';
     },
   });
   detail = createDetail(viewer, document.querySelector('.stage'));
