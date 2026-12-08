@@ -199,6 +199,13 @@ function buildLadder(parts, g, moduleLength, count, m) {
 }
 
 function caster(parts, x, z, r, baseBottom, m, brakePedal) {
+  parts.assembly(
+    { kind: 'equipo', name: 'Rueda giratoria', profile: 'Rueda Ø ' + Math.round(r * 2000) + ' mm', bomMatch: /^Ruedas giratorias/ },
+    () => casterParts(parts, x, z, r, baseBottom, m, brakePedal)
+  );
+}
+
+function casterParts(parts, x, z, r, baseBottom, m, brakePedal) {
   const w = Math.max(0.033, r * 0.62),
     y = r;
   // Corona giratoria, horquilla de dos chapas y rueda con cubo de acero.

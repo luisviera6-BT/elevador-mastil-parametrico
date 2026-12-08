@@ -7,6 +7,13 @@ const sides = 8;
 const signs = [-1, 1];
 
 function wheel(parts, x, y, z, r, m, bracket = false) {
+  parts.assembly(
+    { kind: 'equipo', name: 'Polea de cable', profile: 'Garganta Ø ' + Math.round(r * 2000) + ' mm', bomMatch: /^Poleas (fijas|móviles)/ },
+    () => sheave(parts, x, y, z, r, m, bracket)
+  );
+}
+
+function sheave(parts, x, y, z, r, m, bracket) {
   // El eje de cada garganta coincide con X. Las bridas dejan sitio al cable.
   parts.cylinder(V(x - 0.013, y, z), V(x + 0.013, y, z), r - 0.005, m.chassis);
   for (const s of signs) {
@@ -26,6 +33,13 @@ function wheel(parts, x, y, z, r, m, bracket = false) {
 }
 
 export function buildWinch(parts, p, g, m) {
+  parts.assembly(
+    { kind: 'equipo', name: 'Motorreductor y winche', profile: `Tambor Ø ${p.drumDiameter} mm · ${p.motorPower} kW`, bomMatch: /^Motorreductor y winche/ },
+    () => winch(parts, p, g, m)
+  );
+}
+
+function winch(parts, p, g, m) {
   const r = p.drumDiameter / 2000,
     y = g.drumY,
     z = 0;

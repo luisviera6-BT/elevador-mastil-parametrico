@@ -321,12 +321,12 @@ export function showGuide() {
     [
       'orbit',
       'Inspecciona el modelo',
-      'Arrastra para orbitar. Usa la rueda para acercarte y el botón derecho para desplazar la vista. En pantalla táctil, desliza para recorrer la página. Activa «Girar modelo» para orbitar con un dedo o ampliar con dos y «Terminar giro» para volver al desplazamiento.',
+      'Arrastra para orbitar y usa la rueda para acercarte hacia el cursor. El botón derecho o central desplaza la vista. Haz clic en una pieza para ver su perfil, longitud y masa; el giro pasa a hacerse alrededor de ese punto. En pantalla táctil, desliza para recorrer la página. Activa «Girar modelo» para orbitar con un dedo y desplazar o ampliar con dos, y «Terminar giro» para volver al desplazamiento.',
     ],
     [
       'fit',
       'Recupera una vista',
-      'Elige una vista en el selector o usa «Seguir plataforma» para inspeccionar el carro durante el ascenso. Encuadrar muestra la torre completa. Las herramientas de etiqueta y rejilla controlan las ayudas de dibujo.',
+      'Elige una vista en el selector o en el cubo de vistas, o usa «Seguir plataforma» para inspeccionar el carro durante el ascenso. «Ajustar a la vista» muestra la torre completa. La barra inferior alterna perspectiva y ortográfica, abre el plano de sección y controla las etiquetas y la rejilla. El botón de ayuda reúne los atajos de teclado.',
     ],
     [
       'play',
@@ -360,4 +360,40 @@ export function toast(message) {
   toastTimer = setTimeout(() => {
     $('toast').hidden = true;
   }, 4200);
+}
+
+export function showShortcuts() {
+  const key = (text) => text.split(' ').map((k) => `<kbd>${k}</kbd>`).join(' ');
+  const table = (title, rows) =>
+    `<section class="dialog-section"><h3>${title}</h3><table class="shortcuts" aria-label="${title}"><tbody>${rows
+      .map(([keys, action]) => `<tr><th scope="row">${keys}</th><td>${action}</td></tr>`)
+      .join('')}</tbody></table></section>`;
+  showDialog(
+    'Navegación y atajos',
+    table('Ratón', [
+      ['Arrastrar con el botón izquierdo', 'Orbitar alrededor del pivote'],
+      ['Clic en una pieza', 'Seleccionarla, ver sus datos y fijar el pivote de giro'],
+      ['Doble clic en una pieza', 'Centrar la vista en ese punto y acercar'],
+      ['Doble clic en el fondo', 'Ajustar el modelo a la vista'],
+      ['Rueda', 'Zoom suave hacia la posición del cursor'],
+      ['Botón derecho o central · ' + key('Mayús') + ' + arrastrar', 'Desplazar la vista'],
+    ]) +
+      table('Pantalla táctil', [
+        ['Deslizar', 'Recorre la página; el visor no retiene el desplazamiento'],
+        ['Tocar una pieza', 'Seleccionarla y fijar el pivote'],
+        ['«Girar modelo» + un dedo', 'Orbitar'],
+        ['«Girar modelo» + dos dedos', 'Desplazar y pellizcar para ampliar hacia el punto medio'],
+      ]) +
+      table('Teclado', [
+        [key('F'), 'Ajustar a la vista'],
+        [key('1 2 3 4'), 'Vistas isométrica, frente, lateral y planta'],
+        [key('O') + ' / ' + key('P'), 'Cámara ortográfica / perspectiva'],
+        [key('S'), 'Activar o quitar el plano de sección'],
+        [key('+') + ' / ' + key('−'), 'Acercar / alejar'],
+        [key('← ↑ ↓ →'), 'Girar la vista (con el visor enfocado)'],
+        [key('Espacio'), 'Reproducir o pausar el izaje'],
+        [key('Esc'), 'Deseleccionar la pieza y cerrar paneles'],
+        [key('?'), 'Abrir esta ayuda'],
+      ])
+  );
 }

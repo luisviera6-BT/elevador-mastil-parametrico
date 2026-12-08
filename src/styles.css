@@ -695,21 +695,6 @@ input[type='range']::-moz-range-thumb {
   stroke: #f6f5ef;
   stroke-width: 2px;
 }
-.stage-help {
-  position: absolute;
-  left: 16px;
-  bottom: 13px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: #6f776b;
-  pointer-events: none;
-  font-size: 11px;
-}
-.stage-help i {
-  font-style: normal;
-  padding: 0 3px;
-}
 .canvas-tools {
   position: absolute;
   right: 13px;
@@ -1236,9 +1221,6 @@ td small {
 .canvas-tools > div {
   background: #58635e;
 }
-.stage-help {
-  color: #b4c0b6;
-}
 .axis text {
   stroke: #293332;
 }
@@ -1269,7 +1251,6 @@ td small {
   filter: brightness(1.5);
 }
 .stage-meta,
-.stage-help,
 .canvas-tools,
 .axis {
   z-index: 2;
@@ -1748,19 +1729,6 @@ td small {
     width: 14px;
     height: 14px;
   }
-  .stage-help {
-    bottom: 8px;
-    left: 8px;
-    gap: 4px;
-    font-size: 11px;
-  }
-  .stage-help > span:first-child svg {
-    width: 10px;
-    height: 10px;
-  }
-  .desktop-help {
-    display: none;
-  }
 
   .callout {
     padding: 4px 5px;
@@ -1919,9 +1887,6 @@ td small {
 }
 
 @media (pointer: coarse), (max-width: 600px) {
-  .desktop-help {
-    display: none;
-  }
   #touch-orbit {
     display: inline-flex;
   }

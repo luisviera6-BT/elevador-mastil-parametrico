@@ -1,12 +1,18 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { anglesOf, createNavigation } from './navigation.js';
 
-const DIRECTIONS = {
-  iso: new THREE.Vector3(0.78, 1.25, 1.1).normalize(),
-  front: new THREE.Vector3(0, 0, 1),
-  side: new THREE.Vector3(1, 0, 0),
-  top: new THREE.Vector3(0, 1, 0.0001).normalize(),
+const ISO = anglesOf(new THREE.Vector3(0.78, 1.25, 1.1));
+// Azimut y ángulo polar de cada vista rápida.
+const VIEWS = {
+  iso: ISO,
+  front: { theta: 0, phi: Math.PI / 2 },
+  side: { theta: Math.PI / 2, phi: Math.PI / 2 },
+  back: { theta: Math.PI, phi: Math.PI / 2 },
+  left: { theta: -Math.PI / 2, phi: Math.PI / 2 },
+  top: { theta: 0, phi: 0 },
+  deck: ISO,
 };
+const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
 
 // Rejilla sobre el plano XZ con distancias en metros.
 function makeGrid() {
@@ -89,7 +95,7 @@ function geometryCorners(root) {
   return corners;
 }
 
-export function createViewer(container, { onFrame, onViewChange } = {}) {
+export function createViewer(container, { onFrame, onViewChange, onSelect, onProjection } = {}) {
   const scene = new THREE.Scene();
   const backdrop = document.createElement('canvas');
   backdrop.width = 512;
@@ -105,35 +111,25 @@ export function createViewer(container, { onFrame, onViewChange } = {}) {
   scene.background.colorSpace = THREE.SRGBColorSpace;
   scene.environment = makeStudioMap();
   scene.environmentIntensity = 0.57;
-  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.02, 400);
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(Math.max(1.5, window.devicePixelRatio || 1), 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.localClippingEnabled = true;
   const canvas = renderer.domElement;
+  canvas.tabIndex = 0;
   canvas.setAttribute(
     'aria-label',
-    'Modelo 3D del elevador. Arrastra para orbitar, usa la rueda para acercar o alejar.'
+    'Modelo 3D del elevador. Arrastra para orbitar, usa la rueda para acercar hacia el cursor y haz clic en una pieza para ver sus datos.'
   );
   container.append(canvas);
-  camera.position.copy(DIRECTIONS.iso).multiplyScalar(24);
-  const controls = new OrbitControls(camera, canvas);
-  // OrbitControls instala touch-action en línea. Por defecto el gesto vertical desplaza la página.
-  let touchOrbit = false;
+  // Por defecto el gesto vertical desplaza la página; «Girar modelo» cede el tacto al visor.
   canvas.style.touchAction = 'pan-y';
-  const reserveTouch = (event) => {
-    if (event.pointerType === 'touch' && !touchOrbit) event.stopImmediatePropagation();
-  };
-  canvas.addEventListener('pointerdown', reserveTouch, { capture: true });
-  controls.enableDamping = true;
-  controls.dampingFactor = 0.13;
-  controls.rotateSpeed = 0.72;
-  controls.zoomSpeed = 1.05;
-  controls.panSpeed = 0.85;
-  controls.maxPolarAngle = Math.PI / 2;
-  controls.minZoom = 0.16;
-  controls.maxZoom = 20;
+  const pivotMark = document.createElement('div');
+  pivotMark.className = 'pivot-mark';
+  pivotMark.hidden = true;
+  container.append(pivotMark);
 
   scene.add(new THREE.HemisphereLight('#fffefa', '#aca99c', 1.65));
   const key = new THREE.DirectionalLight('#fff9ed', 2.0);
@@ -158,98 +154,236 @@ export function createViewer(container, { onFrame, onViewChange } = {}) {
 
   let model,
     envelope = [],
+    meshes = [],
     width = 1,
     height = 1,
-    viewHeight = 10,
-    deckCenterY = 0;
+    deckCenterY = 0,
+    followedY = 0;
   let frame = 0,
     lastTime = 0,
     dirty = true,
     view = 'iso',
     fitted = true;
   const point = new THREE.Vector3();
-  const right = new THREE.Vector3(),
-    up = new THREE.Vector3();
-  const projected = new THREE.Box2(),
-    uv = new THREE.Vector2();
+  const bounds = new THREE.Box3(),
+    center = new THREE.Vector3();
+  const raycaster = new THREE.Raycaster(),
+    ndc = new THREE.Vector2();
   const render = () => {
     dirty = true;
   };
 
-  function projection() {
-    camera.left = (-viewHeight * width) / height / 2;
-    camera.right = -camera.left;
-    camera.top = viewHeight / 2;
-    camera.bottom = -camera.top;
-    camera.updateProjectionMatrix();
+  // ——— Plano de sección ———
+  const section = { enabled: false, axis: 'x', position: 0.5, flip: false };
+  const clipPlane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
+  const clipping = [clipPlane];
+  function applySection() {
+    const axis = AXES[section.axis];
+    const min = bounds.min[section.axis],
+      max = bounds.max[section.axis];
+    const at = THREE.MathUtils.lerp(min - 0.01, max + 0.01, section.position);
+    // Se conserva el lado del plano hacia el que apunta la normal.
+    clipPlane.normal.copy(axis).multiplyScalar(section.flip ? 1 : -1);
+    clipPlane.constant = section.flip ? -at : at;
+    const planes = section.enabled ? clipping : null;
+    for (const mesh of meshes) mesh.material.clippingPlanes = planes;
+    for (const material of highlightMaterials) material.clippingPlanes = planes;
     render();
   }
 
-  function fit() {
+  // ——— Selección y resaltado ———
+  const highlightMaterials = [
+    new THREE.MeshBasicMaterial({
+      color: '#39a7ff',
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+    new THREE.MeshBasicMaterial({ color: '#7cc6ff', transparent: true, opacity: 0.34, depthTest: false, depthWrite: false }),
+  ];
+  let selection = null,
+    highlights = [];
+  function clearHighlights() {
+    for (const { mesh, owned } of highlights) {
+      scene.remove(mesh);
+      if (owned) mesh.geometry.dispose();
+    }
+    highlights = [];
+  }
+  // Copia los triángulos de una pieza del lote; así el resaltado no depende de la malla original.
+  function extract(source, ranges) {
+    const index = source.geometry.index,
+      positions = source.geometry.attributes.position;
+    const remap = new Map(),
+      vertices = [],
+      indices = [];
+    for (const { start, count } of ranges)
+      for (let i = start; i < start + count; i++) {
+        const vertex = index.getX(i);
+        let next = remap.get(vertex);
+        if (next === undefined) {
+          next = vertices.length / 3;
+          remap.set(vertex, next);
+          vertices.push(positions.getX(vertex), positions.getY(vertex), positions.getZ(vertex));
+        }
+        indices.push(next);
+      }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    geometry.setIndex(indices);
+    return geometry;
+  }
+  function highlight(source, geometry, owned) {
+    highlightMaterials.forEach((material, pass) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.matrixAutoUpdate = false;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = pass ? 12 : 11;
+      mesh.castShadow = mesh.receiveShadow = false;
+      scene.add(mesh);
+      highlights.push({ mesh, source, owned: owned && pass === 0 });
+    });
+  }
+  function syncHighlights() {
+    for (const { mesh, source } of highlights) {
+      mesh.matrix.copy(source.matrixWorld);
+      mesh.matrixWorld.copy(source.matrixWorld);
+    }
+  }
+  function describe(hit) {
+    const mesh = hit.object;
+    const assembly = mesh.parent?.name || '';
+    if (!mesh.pieces) return { key: mesh, info: { kind: 'cable', name: mesh.name }, assembly, material: mesh.material.name, sources: [[mesh, null]] };
+    const at = hit.faceIndex * 3;
+    const piece = mesh.pieces.find((item) => at >= item.start && at < item.start + item.count);
+    if (!piece) return null;
+    // Un conjunto (rueda, polea, figura…) reparte sus piezas entre varias mallas del mismo cuerpo.
+    const shared = piece.info.kind === 'equipo' || piece.info.kind === 'figura';
+    const sources = [];
+    for (const sibling of shared ? mesh.parent.children : [mesh]) {
+      const ranges = sibling.pieces?.filter((item) => (shared ? item.info === piece.info : item === piece));
+      if (ranges?.length) sources.push([sibling, ranges]);
+    }
+    return { key: shared ? piece.info : piece, info: piece.info, assembly, material: mesh.material.name, sources };
+  }
+  function select(hit, { silent = false } = {}) {
+    const next = hit && describe(hit);
+    if (!next) {
+      if (!selection) return;
+      selection = null;
+      clearHighlights();
+      render();
+      if (!silent) onSelect?.(null);
+      return;
+    }
+    if (selection?.key === next.key) return;
+    clearHighlights();
+    selection = next;
+    for (const [mesh, ranges] of next.sources) {
+      if (ranges) highlight(mesh, extract(mesh, ranges), true);
+      else highlight(mesh, mesh.geometry, false);
+    }
+    syncHighlights();
+    render();
+    onSelect?.({ ...next.info, assembly: next.assembly, materialName: next.material });
+  }
+
+  function pick(x, y) {
+    if (!meshes.length) return null;
+    ndc.set((x / width) * 2 - 1, 1 - (y / height) * 2);
+    raycaster.setFromCamera(ndc, navigation.camera);
+    for (const hit of raycaster.intersectObjects(meshes, false)) {
+      if (section.enabled && clipPlane.distanceToPoint(hit.point) < 0) continue;
+      return hit;
+    }
+    return null;
+  }
+
+  const navigation = createNavigation(canvas, {
+    pick,
+    defaultPivot: () => center,
+    onChange: render,
+    onGesture() {
+      fitted = false;
+      if (view !== 'custom') {
+        view = 'custom';
+        onViewChange?.(view);
+      }
+    },
+    onClick(x, y) {
+      const hit = pick(x, y);
+      select(hit);
+      if (hit) navigation.setPivot(hit.point);
+    },
+    onDoubleClick(x, y) {
+      const hit = pick(x, y);
+      if (!hit) {
+        api.fit();
+        return;
+      }
+      select(hit);
+      navigation.setPivot(hit.point);
+      // El doble clic centra el pivote y acerca la vista sin cambiar la orientación.
+      fitted = false;
+      if (view !== 'custom') {
+        view = 'custom';
+        onViewChange?.(view);
+      }
+      navigation.moveTo({ target: hit.point, viewHeight: Math.min(navigation.state.viewHeight, Math.max(1.2, navigation.state.viewHeight * 0.55)) });
+    },
+  });
+
+  function corners() {
+    const points = geometryCorners(model);
+    points.push(...envelope);
+    return points;
+  }
+
+  function fit({ animate = false } = {}) {
     if (!model) return;
-    // Al elegir una vista se descarta la inercia del último gesto.
-    controls.enableDamping = false;
-    controls.update();
-    controls.enableDamping = true;
-    const corners = geometryCorners(model);
-    corners.push(...envelope);
-    if (!corners.length) return;
-    const bounds = new THREE.Box3().setFromPoints(corners);
-    const center = bounds.getCenter(new THREE.Vector3());
-    const span = bounds.min.distanceTo(bounds.max);
-    const direction = view === 'deck' ? DIRECTIONS.iso : DIRECTIONS[view] || camera.position.clone().sub(controls.target).normalize();
-    camera.position.copy(center).addScaledVector(direction, Math.max(12, span * 2.7));
-    camera.lookAt(center);
-    camera.updateMatrixWorld();
-    right.setFromMatrixColumn(camera.matrixWorld, 0);
-    up.setFromMatrixColumn(camera.matrixWorld, 1);
-    projected.makeEmpty();
-    for (const corner of corners) {
-      point.copy(corner).sub(center);
-      projected.expandByPoint(uv.set(point.dot(right), point.dot(up)));
-    }
-    projected.getCenter(uv);
-    center.addScaledVector(right, uv.x).addScaledVector(up, uv.y);
-    projected.getSize(uv);
+    const points = corners();
+    if (!points.length) return;
+    const direction = VIEWS[view] || navigation.state;
     // La coronación móvil necesita margen para distinguir los dos pórticos al final del recorrido.
-    const coverage = envelope.length ? 0.90 : 0.965;
-    viewHeight = Math.max(uv.y, (uv.x * height) / width) / coverage;
+    const goal = navigation.frame(points, direction.theta, direction.phi, envelope.length ? 0.9 : 0.965);
     if (view === 'deck') {
-      center.set(0, deckCenterY, 0);
-      viewHeight = Math.max(3, (uv.x * height) / width * 1.15);
+      const { right } = navigation.basis(direction.theta, direction.phi);
+      const across = points.map((corner) => corner.dot(right));
+      goal.target.set(0, deckCenterY, 0);
+      followedY = deckCenterY;
+      goal.viewHeight = Math.max(3, ((Math.max(...across) - Math.min(...across)) * height) / width * 1.15);
     }
-    camera.zoom = 1;
-    controls.target.copy(center);
-    camera.position.copy(center).addScaledVector(direction, Math.max(12, span * 2.7));
-    camera.near = 0.02;
-    camera.far = Math.max(160, span * 12);
-    projection();
-    controls.update();
-    camera.updateMatrixWorld();
+    navigation.moveTo(goal, { animate });
     fitted = true;
   }
 
-  function setView(id) {
-    if (id !== 'deck' && !Object.hasOwn(DIRECTIONS, id)) return;
+  function setView(id, { animate = true } = {}) {
+    if (!Object.hasOwn(VIEWS, id)) return;
     view = id;
-    fit();
+    fit({ animate });
     onViewChange?.(id);
   }
 
   function setModel(object, { fit: autoFit = true, envelope: extentPoints = [] } = {}) {
+    select(null);
+    navigation.setPivot(null);
     if (model) scene.remove(model);
     model = object;
     envelope = extentPoints.map((xyz) => new THREE.Vector3(...xyz));
     scene.add(object);
+    meshes = [];
     object.traverse((node) => {
       if (node.isMesh) {
         node.castShadow = true;
         node.receiveShadow = true;
+        meshes.push(node);
       }
     });
-    const bounds = new THREE.Box3().setFromObject(object);
-    const center = bounds.getCenter(new THREE.Vector3());
+    bounds.setFromObject(object);
+    for (const extent of envelope) bounds.expandByPoint(extent);
+    bounds.getCenter(center);
     const span = Math.max(2, bounds.min.distanceTo(bounds.max));
+    navigation.setSpan(span);
     key.target.position.copy(center);
     key.position.copy(center).addScaledVector(new THREE.Vector3(-0.48, 1.65, 0.52), span);
     Object.assign(key.shadow.camera, {
@@ -261,6 +395,7 @@ export function createViewer(container, { onFrame, onViewChange } = {}) {
       far: span * 3,
     });
     key.shadow.camera.updateProjectionMatrix();
+    applySection();
     if (autoFit) fit();
     render();
   }
@@ -269,57 +404,127 @@ export function createViewer(container, { onFrame, onViewChange } = {}) {
     width = Math.max(1, container.clientWidth);
     height = Math.max(1, container.clientHeight);
     renderer.setSize(width, height, false);
+    navigation.setSize(width, height);
     if (fitted && model) fit();
-    else projection();
   }
 
-  controls.addEventListener('start', () => {
-    fitted = false;
-    if (view !== 'custom') {
-      view = 'custom';
-      onViewChange?.(view);
-    }
-  });
-  controls.addEventListener('change', render);
+  function project(world) {
+    if (Array.isArray(world)) point.fromArray(world);
+    else point.copy(world);
+    point.project(navigation.camera);
+    return {
+      x: ((point.x + 1) * width) / 2,
+      y: ((1 - point.y) * height) / 2,
+      visible: Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1 && Math.abs(point.z) <= 1,
+    };
+  }
+
+  let pivotStamp = '';
+  function placePivot() {
+    const pivot = navigation.pivot;
+    const shown = pivot || navigation.orbiting ? project(pivot || center) : null;
+    const stamp = shown?.visible ? `${shown.x.toFixed(1)},${shown.y.toFixed(1)},${navigation.orbiting}` : '';
+    if (stamp === pivotStamp) return;
+    pivotStamp = stamp;
+    pivotMark.hidden = !stamp;
+    if (!stamp) return;
+    pivotMark.style.transform = `translate(${shown.x.toFixed(1)}px,${shown.y.toFixed(1)}px)`;
+    pivotMark.classList.toggle('is-active', navigation.orbiting);
+  }
+
   function draw(time) {
     frame = requestAnimationFrame(draw);
     const delta = Math.min(0.1, Math.max(0, (time - (lastTime || time)) / 1000));
     lastTime = time;
-    controls.update();
-    camera.updateMatrixWorld();
+    navigation.update(delta);
     const changed = onFrame?.(delta, dirty);
     if (dirty || changed) {
-      renderer.render(scene, camera);
+      if (highlights.length) syncHighlights();
+      placePivot();
+      renderer.render(scene, navigation.camera);
       dirty = false;
     }
   }
   const observer = new ResizeObserver(resize);
   observer.observe(container);
-  resize();
-  frame = requestAnimationFrame(draw);
 
-  return {
+  const api = {
     setModel,
     setView,
     fit() {
       if (view === 'deck') setView('iso');
-      else fit();
+      else fit({ animate: true });
     },
     followPlatform(centerY) {
       deckCenterY = centerY;
-      if (view !== 'deck' || controls.target.y === centerY) return;
-      camera.position.y += centerY - controls.target.y;
-      controls.target.y = centerY;
-      camera.updateMatrixWorld();
-      render();
+      if (view !== 'deck' || followedY === centerY) return;
+      navigation.shiftY(centerY - followedY);
+      followedY = centerY;
     },
     setTouchOrbit(enabled) {
-      touchOrbit = enabled;
+      navigation.setTouchOrbit(enabled);
       canvas.style.touchAction = enabled ? 'none' : 'pan-y';
     },
     render,
     canvas,
-    camera,
+    get camera() {
+      return navigation.camera;
+    },
+    get projection() {
+      return navigation.mode;
+    },
+    // Alterna ortográfica y perspectiva conservando lo que hay en pantalla.
+    setProjection(mode) {
+      const hit = pick(width / 2, height / 2);
+      if (!navigation.setMode(mode, hit?.point || navigation.pivot || center)) return;
+      onProjection?.(navigation.mode);
+      render();
+    },
+    clearSelection() {
+      select(null);
+    },
+    get selected() {
+      return Boolean(selection);
+    },
+    setSection(options = {}) {
+      if (options.axis && !Object.hasOwn(AXES, options.axis)) return;
+      if (options.position !== undefined) {
+        const value = Number(options.position);
+        if (!Number.isFinite(value)) return;
+        options = { ...options, position: THREE.MathUtils.clamp(value, 0, 1) };
+      }
+      Object.assign(section, options);
+      section.enabled = Boolean(section.enabled);
+      section.flip = Boolean(section.flip);
+      applySection();
+    },
+    get section() {
+      return { ...section };
+    },
+    // Estado legible para la interfaz y las pruebas.
+    getState() {
+      const { target, theta, phi, viewHeight } = navigation.state;
+      const pivot = navigation.pivot;
+      return {
+        view,
+        projection: navigation.mode,
+        busy: navigation.busy,
+        target: target.toArray(),
+        theta,
+        phi,
+        viewHeight,
+        pivot: pivot ? pivot.toArray() : null,
+        pivotScreen: pivot ? project(pivot) : null,
+        selected: selection ? selection.info.name || 'Detalle' : null,
+        highlights: highlights.length,
+        section: { ...section },
+      };
+    },
+    orientation: () => navigation.basis(),
+    pickAt(x, y) {
+      const hit = pick(x, y);
+      return hit ? { point: hit.point.toArray(), name: describe(hit)?.info.name || null } : null;
+    },
     captureDetail(center, span = 0.57) {
       // La cámara de detalle comparte el renderizador y genera una imagen al editar los parámetros.
       const widthPx = 720,
@@ -334,6 +539,10 @@ export function createViewer(container, { onFrame, onViewChange } = {}) {
         samples: 4,
       });
       const previous = renderer.getRenderTarget();
+      // El detalle muestra la polea completa, sin sección ni resaltado de selección.
+      const wasLocal = renderer.localClippingEnabled;
+      renderer.localClippingEnabled = false;
+      for (const { mesh } of highlights) mesh.visible = false;
       try {
         renderer.setRenderTarget(buffer);
         renderer.render(scene, closeup);
@@ -352,25 +561,26 @@ export function createViewer(container, { onFrame, onViewChange } = {}) {
         return image.toDataURL('image/png');
       } finally {
         renderer.setRenderTarget(previous);
+        renderer.localClippingEnabled = wasLocal;
+        for (const { mesh } of highlights) mesh.visible = true;
         buffer.dispose();
         render();
       }
     },
-    project(world) {
-      if (Array.isArray(world)) point.fromArray(world);
-      else point.copy(world);
-      point.project(camera);
-      return {
-        x: ((point.x + 1) * width) / 2,
-        y: ((1 - point.y) * height) / 2,
-        visible: Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1 && Math.abs(point.z) <= 1,
-      };
-    },
+    project,
     zoomBy(factor) {
       if (!(factor > 0 && Number.isFinite(factor))) return;
       fitted = false;
-      camera.zoom = THREE.MathUtils.clamp(camera.zoom * factor, controls.minZoom, controls.maxZoom);
-      projection();
+      navigation.zoomBy(factor);
+      render();
+    },
+    rotateBy(dTheta, dPhi) {
+      fitted = false;
+      if (view !== 'custom') {
+        view = 'custom';
+        onViewChange?.(view);
+      }
+      navigation.rotateBy(dTheta, dPhi);
     },
     setGridVisible(visible) {
       grid.visible = Boolean(visible);
@@ -378,9 +588,10 @@ export function createViewer(container, { onFrame, onViewChange } = {}) {
     },
     dispose() {
       cancelAnimationFrame(frame);
-      canvas.removeEventListener('pointerdown', reserveTouch, { capture: true });
       observer.disconnect();
-      controls.dispose();
+      navigation.dispose();
+      clearHighlights();
+      for (const material of highlightMaterials) material.dispose();
       for (const object of [grid, shadows]) {
         object.geometry.dispose();
         object.material.dispose();
@@ -389,7 +600,11 @@ export function createViewer(container, { onFrame, onViewChange } = {}) {
       scene.background.dispose();
       scene.environment.dispose();
       renderer.dispose();
+      pivotMark.remove();
       canvas.remove();
     },
   };
+  resize();
+  frame = requestAnimationFrame(draw);
+  return api;
 }

@@ -41,6 +41,12 @@ const paths = {
   pointer: '<path d="M12 2a6 6 0 0 0-6 6v8a6 6 0 0 0 12 0V8a6 6 0 0 0-6-6Zm0 0v7"/>',
   tag: '<path d="M3 5h9l9 9-7 7-11-10z"/><circle cx="8" cy="9" r="1"/>',
   ruler: '<path d="m3 16 13-13 5 5L8 21zM7 12l3 3m1-7 3 3m1-7 3 3"/>',
+  perspective: '<path d="M3 6.5 12 3l9 3.5v11L12 21l-9-3.5zM12 3v18M3 6.5l9 3 9-3"/>',
+  ortho: '<rect x="3.5" y="7.5" width="12" height="12" rx="1"/><path d="M8.5 7.5v-4h12v12h-5M3.5 7.5l5-4m7 4 5-4m-5 16 5-4"/>',
+  section: '<path d="M4 20 20 4"/><path d="M4 13V5h8M20 11v8h-8" /><path d="m7 20 13-13" stroke-dasharray="2 2.5"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.4 9.3a2.7 2.7 0 1 1 3.9 2.4c-.8.5-1.3 1-1.3 2m0 2.8v.2"/>',
+  home: '<path d="m3.5 11 8.5-7 8.5 7M6 9.5V20h12V9.5"/>',
+  flip: '<path d="M12 3v18M8 7 4 12l4 5zM16 7l4 5-4 5z"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
 };
 export const icon = (name, size = 18) =>

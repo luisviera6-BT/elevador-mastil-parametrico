@@ -74,10 +74,43 @@ El ensayo con un cable flojo redistribuye la carga entre los cables restantes. L
 ## Explorar el elevador
 
 - En **Parámetros** puedes cambiar de preset, modificar la geometría o editar las hipótesis y los umbrales. Los tres presets usan el **mástil telescópico** que muestra el video: abajo la torre está retraída y sus etapas salen a la vez que sube el piso. **Estilo video** tiene tres etapas y 6 m, **Torre compacta** dos etapas y 4 m. En **Geometría del mástil** eliges el modo (telescópico o torre fija), el número de etapas, las alturas retraída y extendida y el solape mínimo; una combinación sin solape, sin carrera o sin sitio para anidar las etapas se rechaza con un aviso. Las figuras de escala se representan en la plataforma y su peso se introduce dentro de la carga útil.
-- En escritorio, arrastra para orbitar, usa la rueda para acercarte y el botón secundario para desplazar la vista. En móvil, desliza sobre el visor para recorrer la página. Activa la órbita con su botón para manipular el modelo y vuelve a pulsarlo para recuperar el desplazamiento.
+- El visor 3D se maneja como un visor BIM: órbita alrededor de un pivote, zoom hacia el cursor, vistas rápidas, selección de piezas y plano de sección. Consulta [Navegación del visor 3D](#navegación-del-visor-3d).
 - Pausa el izaje o arrastra el control de recorrido. Elige ×1, ×5 o ×10 para cambiar la velocidad de reproducción. La cota indica la altura del piso desde el suelo. La tabla **cálculo según la altura** compara vuelco, viento y esbeltez en la altura actual con el caso extendido. Las vistas de frente, lateral y planta, el encuadre y el detalle de polea ayudan a inspeccionar el recorrido. [Captura móvil](docs/captura-movil.png)
 - **Integridad del modelo** comprueba la geometría. **Criterios de diseño** compara las estimaciones con referencias editables. Las tarjetas identifican el criterio que origina cada aviso. **Ver cálculo** detalla las hipótesis activas, incluida la acción del viento, y los resultados.
 - **Materiales** muestra las cantidades y masas por componente. **Exportar** guarda los parámetros en JSON, la lista de materiales en CSV o el modelo en GLB en la posición visible. **Importar** valida los parámetros antes de sustituir la configuración.
+
+## Navegación del visor 3D
+
+La barra flotante del visor reúne las herramientas; cada botón tiene tooltip y nombre accesible, y el botón de ayuda (o la tecla `?`) muestra esta misma referencia dentro de la aplicación.
+
+| Acción | Ratón | Táctil |
+| --- | --- | --- |
+| Orbitar | Arrastrar con el botón izquierdo | Activar **Girar modelo** y arrastrar con un dedo |
+| Desplazar | Botón derecho o central, o `Mayús` + arrastrar | **Girar modelo** y arrastrar con dos dedos |
+| Zoom | Rueda: acerca hacia el punto bajo el cursor, con amortiguación | **Girar modelo** y pellizcar: amplía hacia el punto medio |
+| Seleccionar pieza y fijar el pivote | Clic sobre la pieza | Toque sobre la pieza (también sin activar el giro) |
+| Centrar y acercar | Doble clic en una pieza; en el fondo, ajusta a la vista | Doble toque |
+
+- **Pivote.** El giro se hace alrededor del punto tocado, marcado con un indicador azul, que permanece fijo en pantalla mientras orbitas. **Ajustar a la vista** devuelve el pivote al centro del modelo.
+- **Selección.** La pieza se resalta y una ficha muestra el conjunto al que pertenece, el tipo, el perfil, la longitud, la masa, el acabado y los totales de su partida en **Materiales**. Las ruedas, las poleas, el winche y los cables se seleccionan como conjunto y enlazan con su partida de equipo comercial.
+- **Vistas.** El cubo de vistas y el selector llevan a isométrica, frente, lateral, planta, posterior e izquierda con una transición animada; **Seguir plataforma** acompaña al carro. Con «reducir movimiento» activo en el sistema, los cambios son inmediatos.
+- **Proyección.** El botón de cámara alterna ortográfica y perspectiva conservando el encuadre.
+- **Sección.** Un plano de corte en X, Y o Z con posición regulable e inversión del lado visible. Solo afecta a la imagen: el cálculo, la integridad y las exportaciones usan el modelo completo.
+- **Móvil.** Deslizar sobre el visor recorre la página; los gestos de cámara se activan con **Girar modelo** y se devuelven con **Terminar giro**.
+
+| Tecla | Acción |
+| --- | --- |
+| `F` | Ajustar a la vista |
+| `1` `2` `3` `4` | Vistas isométrica, frente, lateral y planta |
+| `O` / `P` | Cámara ortográfica / perspectiva |
+| `S` | Activar o quitar el plano de sección |
+| `+` / `-` | Acercar / alejar |
+| `←` `↑` `↓` `→` | Girar la vista con el visor enfocado |
+| `Espacio` | Reproducir o pausar el izaje |
+| `Esc` | Deseleccionar la pieza y cerrar menús |
+| `?` | Ayuda de navegación y atajos |
+
+Los atajos no actúan mientras se escribe en un campo ni con un diálogo abierto.
 
 ## Del video vs. inferido
 
@@ -175,9 +208,9 @@ npm test
 También puedes usar Chrome en `/usr/bin/google-chrome` o indicar el ejecutable con `CHROME_PATH`. Antes de ejecutar las pruebas, `pretest` reconstruye el paquete para doble clic mediante `npm run build:file`.
 
 - **Unitarias** · `tests/calc.test.mjs` ejercita `calculate()` con la tabla histórica y con el modelo actual. Comprueba la redistribución con un cable flojo, los criterios editables y los casos de viento e inclinación.
-- **Navegador** · `tests/verify.mjs` sirve el sitio en una dirección local efímera. Comprueba escritorio a 1440 × 900, móvil a 390 × 844 y apertura directa con `file://` y HTTP bloqueado. Incluye animación, controles táctiles, presets, importación JSON y exportación de JSON, CSV y GLB.
+- **Navegador** · `tests/verify.mjs` sirve el sitio en una dirección local efímera. Comprueba escritorio a 1440 × 900, móvil a 390 × 844 y apertura directa con `file://` y HTTP bloqueado. Incluye animación, controles táctiles, presets, importación JSON y exportación de JSON, CSV y GLB. La navegación del visor se prueba con atajos, vistas rápidas y cubo, cambio de proyección, ajuste a la vista, zoom hacia el cursor, órbita alrededor del pivote, desplazamiento, selección de pieza, plano de sección y, en móvil, toque de selección, pellizco y arrastre con dos dedos.
 - **Integridad** · `window.runQA()` devuelve `{ passed, results }`. Cada resultado contiene `name`, `passed` y `detail`. Se comprueban dimensiones, perfiles, interferencias entre tubos, topes, recorrido y contacto del cable y correspondencia con materiales. Al 0, 50 y 100 % del recorrido se comparan la altura de torre, los solapes y la cota del piso de la geometría con las que usa el cálculo. Después del ensayo se restaura la posición del carro.
-- **Capturas** · `npm run capturas` actualiza los dos PNG de `docs/` desde el visor, con el preset Estilo video a media altura. El flujo de GitHub Actions ejecuta `npm test` con acceso de lectura al repositorio.
+- **Capturas** · `npm run capturas` actualiza los dos PNG de `docs/` desde el visor, con el preset Estilo video a media altura y una pieza seleccionada. El flujo de GitHub Actions ejecuta `npm test` con acceso de lectura al repositorio.
 
 ## Cómo se construyó
 
@@ -191,7 +224,8 @@ Con ayuda de Codex, los prototipos evolucionaron hasta una herramienta modular. 
 | --- | --- |
 | `index.html`, `src/main.js`, `src/ui.js`, `src/styles.css` | Interfaz, controles, resultados y diseño adaptable. |
 | `src/params.js`, `src/telescopic.js`, `src/model/` | Presets, validación dimensional, disposición de las etapas telescópicas, piezas, cinemática y materiales. |
-| `src/viewer.js`, `src/annotations.js`, `src/detail.js` | Escena Three.js, cámaras, cotas y detalle de polea. |
+| `src/viewer.js`, `src/navigation.js`, `src/viewcube.js`, `src/viewer.css` | Escena Three.js, selección y sección; cámaras, pivote, zoom y gestos; cubo de vistas; barra y fichas del visor. |
+| `src/annotations.js`, `src/detail.js` | Cotas, etiquetas y detalle de polea. |
 | `src/calc.js`, `src/qa.js`, `src/export.js` | Estimaciones, criterios de diseño, integridad e intercambio de archivos. |
 | `src/vendor/`, `src/fonts/` | Three.js, complementos, fuentes locales y licencias. |
 | `scripts/`, `src/offline/` | Generación de la documentación numérica y del paquete local. |

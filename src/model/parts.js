@@ -78,6 +78,19 @@ export class Parts {
     this.mass = 0;
     this.offsetY = 0;
     this.massHeightKgM = 0;
+    // Conjunto comercial en curso (rueda, polea, winche…): sus piezas se seleccionan juntas en el visor.
+    this.context = null;
+  }
+
+  // Agrupa las piezas sin nombre propio creadas dentro de fn bajo una misma ficha de selección.
+  assembly(info, fn) {
+    const previous = this.context;
+    this.context = info;
+    try {
+      return fn();
+    } finally {
+      this.context = previous;
+    }
   }
 
   register(name, mass, centerY, length = 0) {
@@ -90,12 +103,13 @@ export class Parts {
     this.massHeightKgM += mass * centerY;
   }
 
-  add(geometry, material, position, rotation, scale) {
+  add(geometry, material, position, rotation, scale, info) {
     let batch = this.batches.get(material);
     if (!batch) {
-      batch = { positions: [], normals: [], indices: [] };
+      batch = { positions: [], normals: [], indices: [], pieces: [] };
       this.batches.set(material, batch);
     }
+    const first = batch.indices.length;
     const matrix = new THREE.Matrix4().compose(position, rotation, scale);
     const normalMatrix = new THREE.Matrix3().getNormalMatrix(matrix);
     const source = geometry.attributes.position,
@@ -111,19 +125,26 @@ export class Parts {
     const index = geometry.index;
     for (let i = 0, n = index?.count ?? source.count; i < n; i++)
       batch.indices.push(offset + (index ? index.getX(i) : i));
+    // Tramo del índice que ocupa la pieza; el visor lo usa para seleccionarla. No se exporta.
+    batch.pieces.push({ start: first, count: batch.indices.length - first, info: info || this.context || { kind: 'detalle' } });
   }
 
   box(c, size, material, name) {
-    this.add(boxGeometry, material, c, new THREE.Quaternion(), size);
-    if (name) this.register(name, steelDensity * size.x * size.y * size.z, c.y);
+    const mass = steelDensity * size.x * size.y * size.z;
+    const dims = [size.x, size.y, size.z].map((v) => Math.round(v * 1000)).sort((a, b) => b - a);
+    this.add(boxGeometry, material, c, new THREE.Quaternion(), size,
+      name && { kind: 'chapa', name, profile: 'Chapa ' + dims.join(' × ') + ' mm', lengthM: dims[0] / 1000, massKg: mass });
+    if (name) this.register(name, mass, c.y);
   }
 
   cylinder(a, b, r, material, name) {
     const axis = b.clone().sub(a),
       length = axis.length();
     const q = new THREE.Quaternion().setFromUnitVectors(up, axis.normalize());
-    this.add(cylinderGeometry, material, a.clone().lerp(b, 0.5), q, V(r, length, r));
-    if (name) this.register(name, steelDensity * Math.PI * r * r * length, (a.y + b.y) / 2, length);
+    const mass = steelDensity * Math.PI * r * r * length;
+    this.add(cylinderGeometry, material, a.clone().lerp(b, 0.5), q, V(r, length, r),
+      name && { kind: 'redondo', name, profile: 'Redondo Ø ' + Math.round(r * 2000) + ' mm', lengthM: length, massKg: mass });
+    if (name) this.register(name, mass, (a.y + b.y) / 2, length);
   }
 
   beam(name, a, b, w, d, t, material, normal) {
@@ -137,7 +158,10 @@ export class Parts {
     const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(dx, dy, dz));
     const c = a.clone().lerp(b, 0.5);
     const mass = steelDensity * (w * d - (w - 2 * t) * (d - 2 * t)) * length;
-    this.add(hollowSection(w, d, t), material, c, q, V(1, length, 1));
+    const mm = (v) => Number((v * 1000).toFixed(1));
+    this.add(hollowSection(w, d, t), material, c, q, V(1, length, 1), {
+      kind: 'perfil', name, profile: `Tubo ${mm(w)} × ${mm(d)} × ${mm(t)} mm`, lengthM: length, massKg: mass,
+    });
     this.register(name, mass, c.y, length);
     this.members.push({
       name,
@@ -168,6 +192,7 @@ export class Parts {
       const mesh = new THREE.Mesh(geo, material);
       mesh.name = this.group.name + ' · ' + material.name;
       mesh.castShadow = mesh.receiveShadow = true;
+      mesh.pieces = batch.pieces;
       this.group.add(mesh);
     }
     this.batches.clear();

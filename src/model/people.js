@@ -35,6 +35,10 @@ export function addPeople(parts, g, materials) {
     : [[0, 0, 0.32, 0.98]];
 
   for (const [x, z, yaw, scale] of positions) {
+    parts.context = {
+      kind: 'figura', name: 'Figura de escala',
+      note: 'Referencia dimensional. Su peso forma parte de la carga útil introducida.',
+    };
     const facing = new THREE.Quaternion().setFromAxisAngle(up, yaw);
     const origin = V(x, 0, z);
     const transform = (xx, yy, zz) => V(xx, yy, zz).multiplyScalar(scale).applyQuaternion(facing).add(origin);
@@ -74,5 +78,6 @@ export function addPeople(parts, g, materials) {
     ellipsoid(0, 1.551, 0, 0.09, 0.118, 0.09, m.skin);
     ellipsoid(0, 1.645, -0.008, 0.105, 0.082, 0.102, m.helmet);
     ellipsoid(0, 1.613, 0.019, 0.118, 0.012, 0.13, m.helmet);
+    parts.context = null;
   }
 }

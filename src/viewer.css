@@ -1,0 +1,475 @@
+/* Controles de navegación del visor: barra flotante, cubo de vistas, ficha de pieza y sección. */
+#canvas-host canvas:focus-visible {
+  outline: 2px solid #8fc7ff;
+  outline-offset: -2px;
+}
+.canvas-tools {
+  top: auto;
+  right: auto;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100% - 16px);
+  padding: 4px;
+  border-radius: 10px;
+  background: #2f3a38f2;
+  border-color: #56645f;
+  box-shadow: 0 6px 18px #0e151440;
+  z-index: 4;
+}
+.canvas-tools button {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 7px;
+}
+.canvas-tools button:focus-visible,
+.view-cube button:focus-visible,
+.section-panel button:focus-visible,
+.pick-card button:focus-visible {
+  outline: 2px solid #8fc7ff;
+  outline-offset: 1px;
+}
+.canvas-tools button[aria-pressed='true'] {
+  color: #9bd0ff;
+  background: #3f5261;
+}
+.canvas-tools > i {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 3px;
+  background: #58635e;
+}
+.canvas-tools [data-tip]::after,
+.view-cube [data-tip]::after {
+  content: attr(data-tip);
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 9px);
+  transform: translate(-50%, 3px);
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: #151c1b;
+  color: #eef2ec;
+  font: 500 11px var(--sans);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s, transform 0.12s;
+}
+.view-cube [data-tip]::after {
+  left: auto;
+  right: 0;
+  bottom: auto;
+  top: calc(100% + 6px);
+  transform: none;
+}
+@media (hover: hover) {
+  .canvas-tools [data-tip]:hover::after,
+  .view-cube [data-tip]:hover::after {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  .view-cube [data-tip]:hover::after {
+    transform: none;
+  }
+}
+.canvas-tools [data-tip]:focus-visible::after {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+#touch-orbit {
+  display: none;
+  width: auto;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: #43514c;
+  white-space: nowrap;
+}
+#touch-orbit[aria-pressed='true'] {
+  color: #9bd0ff;
+  background: #3f5261;
+}
+
+/* Cubo de vistas */
+.axis {
+  right: 92px;
+}
+.view-cube {
+  --size: 54px;
+  --half: 27px;
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  width: var(--size);
+  height: var(--size);
+  z-index: 3;
+  perspective: 700px;
+}
+.cube {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+.cube-face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #7d8c86;
+  border-radius: 3px;
+  background: #3b4845;
+  color: #dfe7df;
+  font: 600 10px var(--sans);
+  letter-spacing: 0.1px;
+  backface-visibility: hidden;
+  cursor: pointer;
+  user-select: none;
+}
+button.cube-face:hover {
+  background: #2f6da3;
+  color: #fff;
+}
+.cube-home {
+  position: absolute;
+  left: -26px;
+  top: -4px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  color: #c9d3ca;
+}
+.cube-home:hover {
+  background: #475451;
+  color: #fff;
+}
+
+/* Pivote de órbita */
+.pivot-mark {
+  position: absolute;
+  left: -7px;
+  top: -7px;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  background: #39a7ff;
+  box-shadow: 0 0 0 1px #0f1a22aa, 0 0 0 0 #39a7ff66;
+  opacity: 0.8;
+  pointer-events: none;
+  transition: box-shadow 0.15s, opacity 0.15s;
+}
+.pivot-mark::before,
+.pivot-mark::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: #fff;
+  transform: translate(-50%, -50%);
+}
+.pivot-mark::before {
+  width: 6px;
+  height: 1.5px;
+}
+.pivot-mark::after {
+  width: 1.5px;
+  height: 6px;
+}
+.pivot-mark.is-active {
+  opacity: 1;
+  box-shadow: 0 0 0 1px #0f1a22aa, 0 0 0 7px #39a7ff40;
+}
+
+/* Ficha de la pieza seleccionada */
+.pick-card {
+  position: absolute;
+  bottom: 14px;
+  left: 16px;
+  z-index: 3;
+  width: 244px;
+  max-width: calc(100% - 32px);
+  border: 1px solid #5d6c66;
+  border-left: 3px solid #39a7ff;
+  border-radius: 8px;
+  background: #2c3735f5;
+  box-shadow: 0 8px 22px #0c131238;
+  color: #e9eee8;
+}
+.pick-card header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 6px 7px 11px;
+  border-bottom: 1px solid #4b5853;
+}
+.pick-card header small {
+  display: block;
+  color: #a9b6ac;
+  font: 10.5px var(--mono);
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+.pick-card header b {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.pick-card .icon-btn {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: #cdd6cd;
+}
+.pick-card .icon-btn:hover {
+  background: #475451;
+}
+.pick-card dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 8px 11px 9px;
+  font-size: 11.5px;
+}
+.pick-card dt {
+  color: #a9b6ac;
+}
+.pick-card dd {
+  margin: 0;
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: #f1f4ee;
+}
+.pick-card p {
+  margin: 0;
+  padding: 0 11px 9px;
+  color: #a9b6ac;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+/* Plano de sección */
+.section-panel {
+  position: absolute;
+  left: 50%;
+  bottom: 64px;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 16px);
+  padding: 5px 6px 5px 11px;
+  border: 1px solid #56645f;
+  border-radius: 9px;
+  background: #2f3a38f2;
+  box-shadow: 0 6px 18px #0e151440;
+  color: #dce4dc;
+  font-size: 11.5px;
+}
+.section-panel[hidden] {
+  display: none;
+}
+.section-title {
+  font: 500 10.5px var(--mono);
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #a9b6ac;
+}
+.section-axes {
+  display: flex;
+  border: 1px solid #5b6963;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.section-axes button {
+  width: 27px;
+  height: 25px;
+  font: 500 11px var(--mono);
+  color: #dce4dc;
+}
+.section-axes button[aria-checked='true'] {
+  background: #3f5261;
+  color: #9bd0ff;
+}
+.section-panel input[type='range'] {
+  width: 130px;
+  min-width: 60px;
+  flex: 1;
+}
+.section-panel .icon-btn {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  color: #dce4dc;
+}
+.section-panel .icon-btn:hover {
+  background: #475451;
+}
+.section-panel .icon-btn[aria-pressed='true'] {
+  color: #9bd0ff;
+  background: #3f5261;
+}
+
+/* Ayuda de atajos */
+.shortcuts {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.shortcuts th,
+.shortcuts td {
+  padding: 6px 0;
+  border-top: 1px solid #e6e8de;
+  text-align: left;
+  vertical-align: top;
+  font-weight: normal;
+}
+.shortcuts th {
+  width: 46%;
+  padding-right: 12px;
+  color: #3c4437;
+}
+.shortcuts td {
+  color: #697262;
+}
+kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 1px 5px;
+  border: 1px solid #cfd4c8;
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: #f6f7f1;
+  font: 11px var(--mono);
+  text-align: center;
+  color: #30352d;
+}
+
+@media (pointer: coarse), (max-width: 600px) {
+  #touch-orbit {
+    display: inline-flex;
+  }
+}
+/* El detalle de polea deja sitio a la barra cuando el escenario es estrecho. */
+@media (max-width: 1320px) {
+  .sheave-detail,
+  .pick-card {
+    bottom: 62px;
+  }
+}
+@media (max-width: 600px) {
+  .canvas-tools {
+    bottom: 8px;
+    gap: 1px;
+    padding: 3px;
+  }
+  .canvas-tools button {
+    width: 31px;
+    height: 32px;
+  }
+  .canvas-tools button svg {
+    width: 16px;
+    height: 16px;
+  }
+  .canvas-tools > i {
+    margin: 0 1px;
+  }
+  .canvas-tools [data-tool='plus'],
+  .canvas-tools [data-tool='minus'] {
+    display: none;
+  }
+  #touch-orbit {
+    height: 32px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+  .sheave-detail {
+    bottom: 50px;
+  }
+  .axis {
+    right: 66px;
+  }
+  .view-cube {
+    --size: 42px;
+    --half: 21px;
+    top: 10px;
+    right: 12px;
+  }
+  .cube-face {
+    font-size: 8.5px;
+  }
+  .cube-home {
+    display: none;
+  }
+  /* En móvil la ficha es una franja compacta: nombre y datos clave en una línea. */
+  .pick-card {
+    top: 60px;
+    bottom: auto;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    max-width: none;
+  }
+  .pick-card header {
+    padding: 5px 4px 4px 9px;
+    border-bottom: 0;
+  }
+  .pick-card header small {
+    display: none;
+  }
+  .pick-card dl {
+    display: block;
+    padding: 0 9px 6px;
+    line-height: 1.5;
+  }
+  .pick-card dt,
+  .pick-card dd[data-key='Tipo'] {
+    display: none;
+  }
+  .pick-card dd {
+    display: inline;
+    text-align: left;
+  }
+  .pick-card dd::before {
+    content: ' · ';
+    color: #8f9d93;
+  }
+  .pick-card dd[data-key='En materiales']::before {
+    content: ' · total ';
+  }
+  .pick-card dd[data-key='Tipo'] + dt + dd::before {
+    content: none;
+  }
+  .pick-card p {
+    display: none;
+  }
+  .section-panel {
+    bottom: 50px;
+    gap: 5px;
+    padding-left: 8px;
+  }
+  .section-title {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pivot-mark {
+    transition: none;
+  }
+}
