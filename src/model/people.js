@@ -30,12 +30,15 @@ export function peopleMaterials(materials) {
 }
 
 // Posiciones de reposo sobre el piso, con los brazos dentro de la baranda.
+// Las dos figuras ocupan esquinas opuestas del piso, sobre la diagonal que la vista isométrica
+// (cámara en +X, +Z) ve de frente: así no se tapan y se leen como dos personas a cualquier altura.
 export function standingPlaces(g) {
   const inner = g.pw / 2 - 0.052;
   if (g.pw >= 0.92 && g.pd >= 0.76) {
+    const z = Math.min(g.pd * 0.22, g.pd / 2 - 0.25, 0.32);
     return [
-      { x: -Math.min(g.pw * 0.215, inner - 0.3), z: -g.pd * 0.1, yaw: 0.5, scale: 1.0 },
-      { x: Math.min(g.pw * 0.2, inner - 0.28), z: g.pd * 0.12, yaw: -0.65, scale: 0.96 },
+      { x: -Math.min(g.pw * 0.215, inner - 0.3), z, yaw: 0.4, scale: 1.0 },
+      { x: Math.min(g.pw * 0.2, inner - 0.28), z: -z, yaw: -0.5, scale: 0.96 },
     ];
   }
   return [{ x: 0, z: 0, yaw: 0.32, scale: 0.98 }];

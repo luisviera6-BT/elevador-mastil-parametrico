@@ -152,7 +152,13 @@ test('Secuencia: cuatro fases en orden, portillo cerrado al izar y regreso al es
     assert.equal(lift.peopleVisible, true);
     assert.equal(lift.validateRopes().passed && lift.validateLinks().passed, true, 'Los cables siguen a la plataforma');
     sequence.release();
-    assert.equal(lift.peopleVisible, false);
+    // Fuera de la secuencia las dos figuras quedan visibles, de pie sobre la plataforma.
+    assert.equal(lift.peopleVisible, true);
+    assert.equal(lift.people.length, 2);
+    for (const figure of lift.people) {
+      assert.equal(figure.pose.onDeck, true);
+      near(figure.footY() - lift.deckHeight, 0, 0.003);
+    }
   });
 });
 

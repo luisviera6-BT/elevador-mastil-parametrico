@@ -64,7 +64,7 @@ export const GROUPS = [
       number('platformDepth', 'Fondo de plataforma', 'mm', 650, 1800, 10),
       number('guardHeight', 'Altura de baranda', 'mm', 900, 1300, 10),
       number('payload', 'Carga útil', 'kg', 0, 1000, 10),
-      { key: 'showPeople', label: 'Figuras de escala', type: 'boolean', optionalDefault: false },
+      { key: 'showPeople', label: 'Figuras de escala', type: 'boolean', optionalDefault: true },
     ],
   },
   {

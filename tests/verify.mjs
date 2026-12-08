@@ -325,6 +325,43 @@ function checkSequenceState(state, label) {
   }
 }
 
+// Separación de dos figuras sobre el eje horizontal de la pantalla en la vista isométrica (cámara en 0,78 · 1,25 · 1,1).
+const isoGap = ([a, b]) => Math.abs(((a.x - b.x) * 1.1 - (a.z - b.z) * 0.78) / Math.hypot(1.1, 0.78));
+
+// En reposo hay dos figuras visibles, de pie sobre el piso, dentro de las barandas y separadas:
+// en la vista isométrica por defecto sus siluetas no se solapan y el visor encuentra las dos.
+async function twoPeopleOnDeck(page, label, { minGap = 0.45, screen = false } = {}) {
+  await frames(page);
+  // Estado y lectura de pantalla en el mismo instante: al abrir, el izaje está en movimiento.
+  const { state, heads } = await page.evaluate(() => {
+    const state = window.mastilLab.sequence(),
+      viewer = window.mastilViewer;
+    const heads = state.people.map((person) => {
+      const at = (dy) => viewer.project([person.x, state.deckHeight + dy, person.z]);
+      const head = at(1.55 * person.scale);
+      return { ...head, metre: Math.abs(at(1).y - at(0).y), pick: viewer.pickAt(head.x, head.y)?.name ?? null };
+    });
+    return { state, heads };
+  });
+  assert.deepEqual([state.state, state.peopleVisible, state.people.length], ['idle', true, 2], `${label}: dos figuras visibles en reposo`);
+  const p = await labParams(page);
+  for (const person of state.people) {
+    assert.equal(person.onDeck, true, `${label}: de pie sobre la plataforma`);
+    near(person.footY - state.deckHeight, 0.001, 0.0015, `${label}: pies sobre el piso`);
+    assert.ok(Math.abs(person.x) < p.platformWidth / 2000 - 0.1 && Math.abs(person.z) < p.platformDepth / 2000 - 0.1, `${label}: dentro de las barandas`);
+  }
+  const gap = isoGap(state.people);
+  assert.ok(gap >= minGap, `${label}: las figuras se separan ${gap.toFixed(2)} m en la vista isométrica (mínimo ${minGap} m)`);
+  if (screen) {
+    // En el lienzo: cada cabeza se ve (nada la tapa) y entre las dos hay más que el ancho de un cuerpo.
+    assert.equal(await page.locator('#view-name').textContent(), 'Isométrica');
+    assert.deepEqual(heads.map(({ pick }) => pick), ['Figura de escala', 'Figura de escala'], `${label}: las dos figuras se ven en el visor`);
+    const pixels = Math.abs(heads[0].x - heads[1].x);
+    assert.ok(pixels >= minGap * heads[0].metre, `${label}: cabezas a ${pixels.toFixed(1)} px en pantalla (1 m = ${heads[0].metre.toFixed(1)} px)`);
+  }
+  return gap;
+}
+
 // Secuencia completa con dos personas: fases en orden, pausa, reinicio y salida.
 async function sequenceChecks(page) {
   const play = page.locator('#seq-play'),
@@ -337,7 +374,7 @@ async function sequenceChecks(page) {
   assert.ok(await reset.isDisabled());
   assert.equal(await status.textContent(), 'Lista para reproducir');
   let state = await lab(page);
-  assert.deepEqual([state.state, state.available, state.peopleVisible, state.people.length], ['idle', true, false, 2]);
+  assert.deepEqual([state.state, state.available, state.peopleVisible, state.people.length], ['idle', true, true, 2]);
   assert.deepEqual(state.phases.map(({ id }) => id), ['board', 'raise', 'lower', 'alight']);
 
   // Registro de las fases que muestra el indicador mientras se reproduce.
@@ -415,6 +452,7 @@ async function sequenceChecks(page) {
       assert.equal(person.onDeck, true);
       near(person.footY - state.deckHeight, 0.001, 0.0015, `Pies sobre el piso al ${fraction * 100} %`);
     }
+    assert.ok(isoGap(state.people) >= 0.45, `Las dos figuras viajan separadas al ${fraction * 100} %`);
     assert.match(await page.locator('#call-mast-val').textContent(), new RegExp(`^${tower} de 10,0 m · 4 etapas`), 'Las etapas se extienden con el piso');
     assert.equal(Number(await page.locator('#travel').inputValue()), fraction * 1000);
     await qa(page, `Secuencia con la plataforma al ${fraction * 100} %`);
@@ -427,15 +465,22 @@ async function sequenceChecks(page) {
   assert.match(report[1].detail, /0, 50 y 100 %/);
   assert.match(report[2].detail, /baranda y portillo/);
 
-  // Reinicio: vuelve al principio y espera.
+  // Reinicio: vuelve al reposo, con el piso abajo y las dos figuras visibles sobre la plataforma.
   await reset.click();
   state = await lab(page);
-  assert.deepEqual([state.state, state.time, state.travel, state.phase], ['paused', 0, 0, 'board']);
+  assert.deepEqual([state.state, state.time, state.travel, state.phase, state.gate], ['idle', 0, 0, null, 0]);
   assert.equal(await page.locator('#seq-play-text').textContent(), 'Reproducir secuencia');
-  // Mover el recorrido a mano termina la secuencia y oculta las figuras del preset Rev J.
+  assert.equal(await status.textContent(), 'Lista para reproducir');
+  assert.ok(await reset.isDisabled());
+  assert.equal(Number(await page.locator('#travel').inputValue()), 0);
+  await twoPeopleOnDeck(page, 'Tras «Reiniciar»');
+  // Mover el recorrido a mano durante la secuencia la termina y deja las figuras sobre el piso.
+  await play.click();
+  assert.equal((await lab(page)).state, 'playing');
   await page.locator('#travel').fill('300');
   state = await lab(page);
-  assert.deepEqual([state.state, state.peopleVisible, state.gate], ['idle', false, 0]);
+  assert.deepEqual([state.state, state.peopleVisible, state.gate], ['idle', true, 0]);
+  await twoPeopleOnDeck(page, 'Tras mover el recorrido a mano');
   assert.ok(await reset.isDisabled());
   assert.equal(await status.textContent(), 'Lista para reproducir');
   // En la torre fija no hay acceso: el control lo explica y queda deshabilitado.
@@ -1012,6 +1057,23 @@ async function moreCaptures(page, name, mobile) {
     await shot(file);
   }
   await page.locator('#seq-reset').click();
+  if (!mobile) {
+    // Dos personas distinguibles con la plataforma arriba, en pausa, a 10, 4 y 8 m.
+    for (const [height, file] of [['10', 'personas-arriba.png'], ['4', 'personas-arriba-4m.png'], ['8', 'personas-arriba-8m.png']]) {
+      await page.locator(`[data-height="${height}"]`).click();
+      await settle(page);
+      const hold = (await lab(page)).segments.find(({ kind }) => kind === 'hold');
+      await page.evaluate((t) => window.mastilLab.seekSequence(t), (hold.start + hold.end) / 2);
+      const state = await lab(page);
+      assert.deepEqual([state.state, state.travel, state.peopleVisible, state.people.length], ['paused', 1, true, 2]);
+      assert.ok(isoGap(state.people) >= 0.45, `Figuras separadas arriba a ${height} m`);
+      await qa(page, `Secuencia · ${file}`);
+      await shot(file);
+      await page.locator('#seq-reset').click();
+    }
+    await page.locator('#height-restore').click();
+    await settle(page);
+  }
   await page.locator('#tab-plans').click();
   await page.locator('#plans-sheet svg').waitFor({ state: 'visible' });
   await page.evaluate(() => {
@@ -1048,6 +1110,7 @@ async function fileChecks(browser) {
     });
     await page.goto(pathToFileURL(resolve(root, 'index.html')).href);
     await waitForModel(page);
+    await twoPeopleOnDeck(page, 'Al abrir Rev J desde file://', { screen: true });
     await qa(page, 'Rev J desde file://');
     await verifyBaseCriteria(page);
     await page.locator('#views').click();
@@ -1145,6 +1208,7 @@ try {
       });
       await page.goto(origin);
       await waitForModel(page);
+      await twoPeopleOnDeck(page, `Al abrir Rev J ${width}×${height}`, { screen: true });
       await qa(page, `Rev J ${width}×${height}`);
       await verifyBaseCriteria(page);
       assert.ok(
@@ -1152,6 +1216,12 @@ try {
         'Desbordamiento horizontal'
       );
       if (captureOnly) {
+        // Página recién abierta: Rev J a 10 m con las dos personas sobre la plataforma.
+        if (!mobile) {
+          await page.mouse.move(2, 2);
+          await frames(page);
+          await page.screenshot({ path: resolve(root, 'docs/personas-reposo.png') });
+        }
         // Las capturas muestran el preset del video a media altura, con la torre a medio extender.
         await page.evaluate(() => {
           const preset = document.querySelector('#preset');

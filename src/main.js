@@ -261,15 +261,14 @@ function playSequence() {
   viewer.render();
 }
 
-// Vuelve al inicio de la secuencia y espera: personas en el suelo, portillo cerrado y piso abajo.
+// Vuelve al estado de reposo: piso abajo, portillo cerrado y figuras de pie sobre la plataforma
+// (si «Figuras de escala» está activo). La siguiente reproducción empieza otra vez desde el suelo.
 function restartSequence() {
   if (seq.state === 'idle') return;
-  seq.state = 'paused';
-  seq.time = 0;
-  const state = lift.sequence.apply(0);
-  frameSequence(state.phase.id);
-  renderSequence(state);
+  lift.sequence.apply(0);
+  leaveSequence();
   syncPlayback();
+  refreshAnnotations(viewer, lift, params);
   viewer.render();
 }
 

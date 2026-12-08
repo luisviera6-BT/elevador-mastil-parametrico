@@ -50,8 +50,11 @@ function makePath(nodes, levels, { startYaw, endYaw } = {}) {
       let yaw = lerpAngle(previous, yaws[k - 1], smooth(clamp01(local / Math.min(0.4, to.seconds / 2))));
       if (from.level === 'deck' && to.level === 'deck') {
         // Sobre el piso el paso es corto: la figura gira de su orientación a la siguiente sin encarar el tramo.
-        const target = k === nodes.length - 1 ? endYaw ?? yaws[k - 1] : yaws[k];
-        yaw = lerpAngle(previous, target, smooth(u));
+        // Al entrar gira pronto y al salir gira tarde: de costado (hombros hacia las barandas) solo pasa
+        // junto al eje del portillo, lejos de las barandas transversales.
+        const arriving = k === nodes.length - 1;
+        const target = arriving ? endYaw ?? yaws[k - 1] : yaws[k];
+        yaw = lerpAngle(previous, target, smooth(clamp01(arriving ? u / 0.55 : (u - 0.45) / 0.55)));
       } else if (endYaw !== undefined && k === nodes.length - 1) {
         yaw = lerpAngle(yaw, endYaw, smooth(clamp01((t - (total - 0.45)) / 0.45)));
       }
