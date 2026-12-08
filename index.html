@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#f7f7f3" />
+    <meta
+      name="description"
+      content="Estudio paramétrico de un elevador de mástil móvil. Modelo 3D, cinemática de izaje, lista de materiales y estimaciones preliminares por Luis Viera."
+    />
+    <title>Mástil Lab · Elevador de mástil</title>
+    <link rel="icon" href="./src/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./src/styles.css" />
+    <link rel="stylesheet" href="./src/detail.css" />
+    <script type="importmap">
+      { "imports": { "three": "./src/vendor/three.module.js", "three/addons/": "./src/vendor/addons/" } }
+    </script>
+  </head>
+  <body>
+    <header class="site-nav">
+      <div class="nav-inside">
+        <div class="brand">
+          <img src="./src/mark.svg" alt="" width="35" height="35" /><span>Mástil <b>Lab</b></span>
+        </div>
+        <span class="nav-divider"></span><span class="brand-descriptor">Ingeniería paramétrica</span>
+        <div class="nav-right">
+          <button class="guide-link" id="guide" aria-label="Guía de uso">
+            <span data-icon="book"></span><span>Guía de uso</span>
+          </button>
+          <span class="nav-divider"></span>
+          <div class="avatar">LV</div>
+          <div class="author"><strong>Luis Viera</strong><small>Ing. mecánico · Ecuador</small></div>
+        </div>
+      </div>
+    </header>
+    <main class="page">
+      <div class="intro">
+        <div>
+          <p class="eyebrow"><i></i> ESTUDIO DE ELEVACIÓN</p>
+          <h1>Elevador de mástil</h1>
+          <p class="subtitle">Diseñador paramétrico de andamio elevador móvil.</p>
+        </div>
+        <div class="actions">
+          <button id="open-config" aria-controls="config" aria-expanded="false" class="btn mobile-only">
+            <span data-icon="sliders"></span>Parámetros
+          </button>
+          <button id="import" class="btn"><span data-icon="upload"></span>Importar</button
+          ><input type="file" accept="application/json,.json" id="import-file" hidden />
+          <div class="menu-wrap">
+            <button class="btn btn-dark" id="export" aria-expanded="false" aria-controls="export-menu">
+              <span data-icon="download"></span>Exportar<span data-icon="down" data-size="14"></span>
+            </button>
+            <div class="popover" id="export-menu" hidden>
+              <button data-export="json"><span data-icon="document"></span>Parámetros JSON</button
+              ><button data-export="csv"><span data-icon="list"></span>Materiales CSV</button
+              ><button data-export="glb"><span data-icon="cube"></span>Modelo GLB</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="startup" hidden role="alert"></div>
+      <div class="workspace">
+        <div class="scrim" id="scrim" hidden></div>
+        <aside id="config" class="panel config" aria-label="Configuración del diseño">
+          <div class="panel-head">
+            <h2><span data-icon="sliders"></span>Parámetros</h2>
+            <button
+              id="reset"
+              class="icon-btn reset-desktop"
+              aria-label="Restablecer preset"
+              title="Restablecer preset"
+            >
+              <span data-icon="rotate" data-size="16"></span></button
+            ><button id="close-config" class="icon-btn mobile-only" aria-label="Cerrar parámetros">
+              <span data-icon="x"></span>
+            </button>
+          </div>
+          <div class="config-inner">
+            <div class="preset-box">
+              <label class="micro" for="preset">PRESET DE DISEÑO</label>
+              <div class="select-wrap preset-select">
+                <span data-icon="layers"></span
+                ><select id="preset"></select
+                ><span data-icon="down" data-size="14"></span>
+              </div>
+            </div>
+            <div id="fields"></div>
+          </div>
+          <button id="qa-status" class="qa-status">
+            <span class="qa-mark" data-icon="shield" data-size="19"></span
+            ><span><b>Autodiagnóstico</b><small id="qa-line">Preparando modelo…</small></span
+            ><span data-icon="right" data-size="15"></span>
+          </button>
+        </aside>
+        <div class="work-area">
+          <section class="panel view-panel" id="view-panel" aria-label="Vista del modelo y materiales">
+            <div class="view-head">
+              <div class="tabs" role="tablist" aria-label="Contenido del visor">
+                <button role="tab" id="tab-model" aria-controls="model-content" aria-selected="true">
+                  <span data-icon="cube"></span>Modelo 3D</button
+                ><button role="tab" id="tab-bom" aria-controls="bom-content" aria-selected="false">
+                  <span data-icon="list"></span>Materiales
+                </button>
+              </div>
+              <div class="view-actions">
+                <div class="menu-wrap">
+                  <button class="view-btn" id="views" aria-controls="view-menu" aria-expanded="false">
+                    <span data-icon="orbit"></span><span id="view-name">Isométrica</span
+                    ><span data-icon="down" data-size="13"></span>
+                  </button>
+                  <div class="popover" id="view-menu" hidden>
+                    <button data-view="iso">Isométrica</button><button data-view="front">Frente</button
+                    ><button data-view="side">Lateral</button><button data-view="top">Planta</button>
+                  </div>
+                </div>
+                <span class="vdivider"></span
+                ><button id="fullscreen" class="icon-btn" aria-label="Ampliar visor" title="Ampliar visor">
+                  <span data-icon="full" data-size="17"></span>
+                </button>
+              </div>
+            </div>
+            <div id="model-content" role="tabpanel" aria-labelledby="tab-model">
+              <div class="stage">
+                <div id="canvas-host" role="img" aria-label="Modelo interactivo del elevador de mástil"></div>
+                <div class="stage-meta">
+                  <span class="live-mark"><i></i> MODELO EN VIVO</span><span id="mat-name">REV J</span>
+                </div>
+                <div class="axis" id="axis" aria-hidden="true">
+                  <svg viewBox="0 0 52 48"><g id="axis-paths"></g></svg>
+                </div>
+                <div id="annotations" aria-hidden="true">
+                  <div class="callout" id="call-mast">
+                    <b>Mástil modular</b><small id="call-mast-val"></small>
+                  </div>
+                  <div class="callout" id="call-deck">
+                    <b>Plataforma móvil</b><small id="call-deck-val"></small>
+                  </div>
+                  <svg id="leaders" preserveAspectRatio="none">
+                    <path id="leader-mast" />
+                    <circle id="dot-mast" r="2.4" />
+                    <path id="leader-deck" />
+                    <circle id="dot-deck" r="2.4" />
+                  </svg>
+                </div>
+                <div class="canvas-tools" aria-label="Herramientas del visor">
+                  <button data-tool="plus" title="Acercar" aria-label="Acercar">
+                    <span data-icon="plus"></span></button
+                  ><button data-tool="minus" title="Alejar" aria-label="Alejar">
+                    <span data-icon="minus"></span>
+                  </button>
+                  <div></div>
+                  <button data-tool="fit" title="Encuadrar modelo" aria-label="Encuadrar modelo">
+                    <span data-icon="fit"></span></button
+                  ><button
+                    data-tool="tag"
+                    title="Mostrar anotaciones"
+                    aria-label="Mostrar anotaciones"
+                    aria-pressed="true"
+                  >
+                    <span data-icon="tag" data-size="16"></span></button
+                  ><button
+                    data-tool="grid"
+                    title="Mostrar rejilla"
+                    aria-label="Mostrar rejilla"
+                    aria-pressed="true"
+                  >
+                    <span data-icon="grid" data-size="16"></span>
+                  </button>
+                </div>
+                <div class="stage-help">
+                  <span data-icon="pointer" data-size="13"></span
+                  ><span class="desktop-help">Arrastra para orbitar <i>·</i> Rueda para zoom</span
+                  ><span class="touch-help">Un dedo para orbitar · Dos para zoom</span>
+                </div>
+              </div>
+              <div class="playback">
+                <button id="play" class="play" aria-label="Pausar simulación" title="Pausar simulación">
+                  <span data-icon="pause" data-size="17"></span>
+                </button>
+                <div class="play-title">
+                  <strong>Simulación de izaje</strong><span id="play-state">En movimiento</span>
+                </div>
+                <input
+                  id="travel"
+                  type="range"
+                  min="0"
+                  max="1000"
+                  step="1"
+                  aria-label="Posición de la plataforma"
+                /><output id="travel-height" for="travel">— m</output>
+              </div>
+            </div>
+            <div id="bom-content" hidden role="tabpanel" aria-labelledby="tab-bom"></div>
+          </section>
+          <section class="results" aria-labelledby="results-title">
+            <div class="result-head">
+              <div>
+                <h2 id="results-title">Resultados</h2>
+                <span class="estimate"><i></i> Estimación preliminar</span>
+              </div>
+              <button class="detail-link" id="details">
+                Ver cálculo<span data-icon="arrow" data-size="15"></span>
+              </button>
+            </div>
+            <div id="metrics" class="metrics"></div>
+          </section>
+        </div>
+      </div>
+      <footer>
+        <span
+          ><span data-icon="info" data-size="15"></span>Diseño conceptual. Requiere validación de un
+          profesional antes de su fabricación o uso.</span
+        ><span class="footer-units">SISTEMA INTERNACIONAL · SI</span>
+      </footer>
+    </main>
+    <dialog id="dialog" aria-labelledby="dialog-title">
+      <div class="dialog-head">
+        <div>
+          <p class="eyebrow"><i></i> MÁSTIL LAB</p>
+          <h2 id="dialog-title"></h2>
+        </div>
+        <button class="icon-btn" id="close-dialog" aria-label="Cerrar"><span data-icon="x"></span></button>
+      </div>
+      <div id="dialog-body"></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <noscript>Activa JavaScript para utilizar el diseñador paramétrico.</noscript>
+    <script>
+      const entry = document.createElement('script');
+      if (location.protocol === 'file:') {
+        entry.src = './src/offline/mastil.js';
+      } else {
+        entry.type = 'module';
+        entry.src = './src/main.js';
+      }
+      entry.onerror = () => {
+        const message = document.getElementById('startup');
+        message.hidden = false;
+        message.textContent =
+          'Comprueba que index.html está junto a la carpeta src. También puedes abrir el proyecto con python3 -m http.server 8000 en http://localhost:8000.';
+      };
+      document.body.append(entry);
+    </script>
+  </body>
+</html>

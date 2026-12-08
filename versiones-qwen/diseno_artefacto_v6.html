@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Elevador Telescópico - Ingeniería</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{overflow:hidden;background:#0a0a1a;font-family:'Courier New',monospace;touch-action:none}
+#info{position:absolute;top:10px;left:10px;color:#fff;background:rgba(0,0,0,.85);padding:10px;border-radius:8px;border:1px solid #0f8;z-index:100;font-size:10px;max-width:180px}
+#info h2{color:#0f8;margin-bottom:5px;font-size:12px}
+#info p{margin:2px 0}
+.label{color:#fa0;font-weight:bold}
+
+#dashboard{position:absolute;bottom:10px;left:10px;right:10px;background:rgba(0,0,0,.9);color:#0f0;padding:10px;border-radius:8px;border:2px solid #0f0;z-index:100;font-size:11px;display:grid;grid-template-columns:1fr 1fr;gap:5px}
+#dashboard h3{grid-column:1/-1;color:#0f0;margin-bottom:5px;text-align:center;font-size:13px;border-bottom:1px solid #0f0;padding-bottom:3px}
+.metric{display:flex;justify-content:space-between}
+.metric span:first-child{color:#aaa}
+.metric span:last-child{color:#fff;font-weight:bold}
+
+#controls{position:absolute;top:10px;right:10px;background:rgba(0,0,0,.85);color:#fff;padding:10px;border-radius:8px;border:1px solid #0af;z-index:100;font-size:10px}
+#controls h3{color:#0af;margin-bottom:5px;font-size:11px}
+#controls label{display:block;margin:3px 0;color:#ccc}
+#controls input{margin-right:4px}
+#btn-animar{background:#0af;color:#fff;border:none;padding:6px 10px;border-radius:5px;margin-top:6px;font-size:11px;width:100%}
+#help{position:absolute;bottom:110px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.8);color:#fff;padding:5px 10px;border-radius:8px;border:1px solid #fa0;z-index:100;font-size:9px}
+</style>
+</head>
+<body>
+<div id="info">
+<h2>🏗️ Sistema Telescópico</h2>
+<p><span class="label">Mástil 1:</span> Fijo (Rojo)</p>
+<p><span class="label">Mástil 2:</span> Medio (Azul)</p>
+<p><span class="label">Mástil 3:</span> Interno (Gris)</p>
+<p><span class="label">Cables:</span> Polipasto 3:1</p>
+</div>
+
+<div id="controls">
+<h3>🎮 Controles</h3>
+<label><input type="checkbox" id="chk-cables" checked> Ver Cables</label>
+<label><input type="checkbox" id="chk-poleas" checked> Ver Poleas</label>
+<button id="btn-animar">▶️ Subir/Bajar</button>
+</div>
+
+<div id="dashboard">
+<h3>⚡ TABLERO DE POTENCIA</h3>
+<div class="metric"><span>Motor RPM:</span><span id="val-rpm">0</span></div>
+<div class="metric"><span>Torque Motor:</span><span id="val-torque">0 Nm</span></div>
+<div class="metric"><span>Tensión Cable:</span><span id="val-tension">0 kN</span></div>
+<div class="metric"><span>Carga Plataforma:</span><span id="val-carga">0 kg</span></div>
+<div class="metric"><span>Altura Total:</span><span id="val-altura">3.50 m</span></div>
+<div class="metric"><span>Velocidad Subida:</span><span id="val-vel">0 m/s</span></div>
+</div>
+
+<div id="help">1 dedo: Rotar | 2 dedos: Zoom</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0a1a);
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 1000);
+camera.position.set(4, 5, 8);
+
+const renderer = new THREE.WebGLRenderer({antialias: true});
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.target.set(0, 4, 0);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+const dl = new THREE.DirectionalLight(0xffffff, 0.8);
+dl.position.set(5, 10, 5);
+dl.castShadow = true;
+scene.add(dl);
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({color: 0x111}));
+floor.rotation.x = -Math.PI/2;
+floor.receiveShadow = true;
+scene.add(floor);
+scene.add(new THREE.GridHelper(30, 60, 0x333, 0x222));
+
+// Materiales
+const mMod1 = new THREE.MeshStandardMaterial({color: 0xcc3333, metalness: .7, roughness: .3});
+const mMod2 = new THREE.MeshStandardMaterial({color: 0x3366ff, metalness: .7, roughness: .3});
+const mMod3 = new THREE.MeshStandardMaterial({color: 0x888888, metalness: .7, roughness: .3});
+const mBase = new THREE.MeshStandardMaterial({color: 0x222, metalness: .8, roughness: .2});
+const mPlat = new THREE.MeshStandardMaterial({color: 0x555, metalness: .6, roughness: .4});
+const mPolea = new THREE.MeshStandardMaterial({color: 0xffaa00, metalness: .5, roughness: .5});
+const mCable = new THREE.LineBasicMaterial({color: 0x00ffff, linewidth: 3}); // Cian brillante
+
+// Grupos
+const gBase = new THREE.Group();
+const gMod1 = new THREE.Group();
+const gMod2 = new THREE.Group();
+const gMod3 = new THREE.Group();
+const gPlat = new THREE.Group();
+const gCables = new THREE.Group();
+const gPoleas = new THREE.Group();
+
+scene.add(gBase, gMod1, gMod2, gMod3, gPlat, gCables, gPoleas);
+
+// Dimensiones
+const bW = 1.20, bD = 0.80;
+const hMod = 3.5;
+const pS1 = 0.06, pS2 = 0.05, pS3 = 0.04;
+const w1 = 0.70, d1 = 0.60;
+const w2 = 0.60, d2 = 0.50;
+const w3 = 0.50, d3 = 0.40;
+
+function tube(w, h, d, m, x, y, z, group) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    group.add(mesh);
+    return mesh;
+}
+
+function addPolea(x, y, z, group) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.05, 16), mPolea);
+    p.position.set(x, y, z);
+    p.rotation.x = Math.PI/2;
+    p.castShadow = true;
+    group.add(p);
+    // Eje
+    const eje = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.08, 8), new THREE.MeshStandardMaterial({color:0x333}));
+    eje.position.set(x, y, z);
+    eje.rotation.x = Math.PI/2;
+    group.add(eje);
+    return p;
+}
+
+// 1. BASE
+const bH = 0.15;
+tube(bW, bH, pS1, mBase, 0, bH/2, -bD/2 + pS1/2, gBase);
+tube(bW, bH, pS1, mBase, 0, bH/2, bD/2 - pS1/2, gBase);
+tube(pS1, bH, bD, mBase, -bW/2 + pS1/2, bH/2, 0, gBase);
+tube(pS1, bH, bD, mBase, bW/2 - pS1/2, bH/2, 0, gBase);
+
+[[-bW/2+pS1/2, -bD/2+pS1/2], [bW/2-pS1/2, -bD/2+pS1/2], [-bW/2+pS1/2, bD/2-pS1/2], [bW/2-pS1/2, bD/2-pS1/2]].forEach(([x,z]) => {
+    const r = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 16), new THREE.MeshStandardMaterial({color:0xff0}));
+    r.position.set(x, 0.025, z); r.rotation.z = Math.PI/2; gBase.add(r);
+});
+
+// Tambor del Winche
+const tambor = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.25, 16), new THREE.MeshStandardMaterial({color:0x06c}));
+tambor.position.set(0, 0.20, 0); tambor.rotation.z = Math.PI/2; gBase.add(tambor);
+
+// 2. MÓDULO 1 (FIJO)
+const posts1 = [[-w1/2, -d1/2], [w1/2, -d1/2], [-w1/2, d1/2], [w1/2, d1/2]];
+posts1.forEach(([x,z]) => tube(pS1, hMod, pS1, mMod1, x, bH + hMod/2, z, gMod1));
+for(let i=1; i<=3; i++) {
+    const y = bH + i;
+    tube(w1-pS1, 0.03, 0.03, mMod1, 0, y, -d1/2+pS1/2, gMod1);
+    tube(w1-pS1, 0.03, 0.03, mMod1, 0, y, d1/2-pS1/2, gMod1);
+    tube(0.03, 0.03, d1-pS1, mMod1, -w1/2+pS1/2, y, 0, gMod1);
+    tube(0.03, 0.03, d1-pS1, mMod1, w1/2-pS1/2, y, 0, gMod1);
+}
+// Poleas tope Mod1 (Esquina frontal izquierda para el cable principal)
+addPolea(-w1/2, bH + hMod, -d1/2, gPoleas);
+
+// 3. MÓDULO 2 (MEDIO)
+const posts2 = [[-w2/2, -d2/2], [w2/2, -d2/2], [-w2/2, d2/2], [w2/2, d2/2]];
+posts2.forEach(([x,z]) => tube(pS2, hMod, pS2, mMod2, x, bH + hMod/2, z, gMod2));
+for(let i=1; i<=3; i++) {
+    const y = bH + i;
+    tube(w2-pS2, 0.03, 0.03, mMod2, 0, y, -d2/2+pS2/2, gMod2);
+    tube(w2-pS2, 0.03, 0.03, mMod2, 0, y, d2/2-pS2/2, gMod2);
+    tube(0.03, 0.03, d2-pS2, mMod2, -w2/2+pS2/2, y, 0, gMod2);
+    tube(0.03, 0.03, d2-pS2, mMod2, w2/2-pS2/2, y, 0, gMod2);
+}
+addPolea(-w2/2, bH, -d2/2, gPoleas); // Base Mod2
+addPolea(-w2/2, bH + hMod, -d2/2, gPoleas); // Tope Mod2
+
+// 4. MÓDULO 3 (INTERNO)
+const posts3 = [[-w3/2, -d3/2], [w3/2, -d3/2], [-w3/2, d3/2], [w3/2, d3/2]];
+posts3.forEach(([x,z]) => tube(pS3, hMod, pS3, mMod3, x, bH + hMod/2, z, gMod3));
+for(let i=1; i<=3; i++) {
+    const y = bH + i;
+    tube(w3-pS3, 0.03, 0.03, mMod3, 0, y, -d3/2+pS3/2, gMod3);
+    tube(w3-pS3, 0.03, 0.03, mMod3, 0, y, d3/2-pS3/2, gMod3);
+    tube(0.03, 0.03, d3-pS3, mMod3, -w3/2+pS3/2, y, 0, gMod3);
+    tube(0.03, 0.03, d3-pS3, mMod3, w3/2-pS3/2, y, 0, gMod3);
+}
+addPolea(-w3/2, bH, -d3/2, gPoleas); // Base Mod3
+addPolea(-w3/2, bH + hMod, -d3/2, gPoleas); // Tope Mod3 (Anclaje)
+
+// 5. PLATAFORMA
+const pW = 0.90, pD = 0.60;
+const platMesh = new THREE.Mesh(new THREE.BoxGeometry(pW, 0.05, pD), mPlat);
+platMesh.position.set(0, bH + hMod, 0);
+gPlat.add(platMesh);
+const bHt = 1.0;
+[[-pW/2, -pD/2], [pW/2, -pD/2], [-pW/2, pD/2], [pW/2, pD/2]].forEach(([x,z]) => {
+    tube(0.03, bHt, 0.03, mMod1, x, bH + hMod + bHt/2, z, gPlat);
+});
+tube(pW, 0.03, 0.03, mMod1, 0, bH + hMod + bHt, -pD/2, gPlat);
+tube(pW, 0.03, 0.03, mMod1, 0, bH + hMod + bHt, pD/2, gPlat);
+tube(0.03, 0.03, pD, mMod1, -pW/2, bH + hMod + bHt, 0, gPlat);
+tube(0.03, 0.03, pD, mMod1, pW/2, bH + hMod + bHt, 0, gPlat);
+
+// LÓGICA DE CABLES (Ruta real del polipasto)
+function updateCables() {
+    gCables.clear();
+    const yWinch = 0.20;
+    const yTop1 = bH + hMod;
+    const yMod2Base = bH + gMod2.position.y;
+    const yMod2Top = yMod2Base + hMod;
+    const yMod3Base = bH + gMod3.position.y;
+    const yMod3Top = yMod3Base + hMod;
+    
+    const xC = -w1/2; // Usamos la esquina frontal izquierda para la ruta
+    const zC = -d1/2;
+
+    // Ruta: Winch -> Tope Mod1 -> Base Mod2 -> Tope Mod2 -> Base Mod3 -> Tope Mod3 (Plataforma)
+    const points = [
+        new THREE.Vector3(0, yWinch, 0),
+        new THREE.Vector3(xC, yTop1, zC),
+        new THREE.Vector3(xC, yMod2Base, zC),
+        new THREE.Vector3(xC, yMod2Top, zC),
+        new THREE.Vector3(xC, yMod3Base, zC),
+        new THREE.Vector3(xC, yMod3Top, zC)
+    ];
+    
+    const cableGeo = new THREE.BufferGeometry().setFromPoints(points);
+    gCables.add(new THREE.Line(cableGeo, mCable));
+}
+updateCables();
+
+// ANIMACIÓN Y FÍSICA
+let anim = false, dir = 1;
+let posMod2 = 0, posMod3 = 0;
+const maxExt = hMod;
+
+// Parámetros del motor (Simulación)
+const motorRPM_base = 1450;
+const gearRatio = 30;
+const drumRadius = 0.10;
+const loadKg = 450; // Carga en plataforma
+const loadN = loadKg * 9.81;
+
+document.getElementById('btn-animar').onclick = () => {
+    anim = !anim;
+    document.getElementById('btn-animar').textContent = anim ? '⏸️ Pausar' : '▶️ Subir/Bajar';
+};
+
+function updateDashboard(vel) {
+    // Cálculos de ingeniería
+    const rpmMotor = motorRPM_base - (vel * 10); // Cae un poco bajo carga
+    const torqueMotor = (loadN * drumRadius) / (gearRatio * 0.85); // 0.85 eficiencia
+    const tensionCable = loadN / 3; // Ventaja mecánica 3:1
+    const alturaTotal = bH + hMod + posMod3;
+    
+    document.getElementById('val-rpm').textContent = Math.round(rpmMotor);
+    document.getElementById('val-torque').textContent = torqueMotor.toFixed(1) + ' Nm';
+    document.getElementById('val-tension').textContent = (tensionCable / 1000).toFixed(2) + ' kN';
+    document.getElementById('val-carga').textContent = loadKg + ' kg';
+    document.getElementById('val-altura').textContent = alturaTotal.toFixed(2) + ' m';
+    document.getElementById('val-vel').textContent = Math.abs(vel).toFixed(3) + ' m/s';
+}
+
+function animate() {
+    requestAnimationFrame(animate);
+    if (anim) {
+        const speed = 0.015;
+        posMod2 += speed * dir;
+        posMod3 += speed * 2 * dir; // El módulo 3 se mueve el doble (polipasto)
+        
+        if (posMod2 >= maxExt) { posMod2 = maxExt; posMod3 = maxExt; dir = -1; }
+        else if (posMod2 <= 0) { posMod2 = 0; posMod3 = 0; dir = 1; }
+        
+        gMod2.position.y = posMod2;
+        gMod3.position.y = posMod3;
+        gPlat.position.y = posMod3;
+        
+        tambor.rotation.x += 0.05 * dir;
+        
+        updateCables();
+        updateDashboard(speed * dir * 10); // Escalar para visualización
+    } else {
+        updateDashboard(0);
+    }
+    controls.update();
+    renderer.render(scene, camera);
+}
+animate();
+
+// UI
+document.getElementById('chk-cables').onchange = e => gCables.visible = e.target.checked;
+document.getElementById('chk-poleas').onchange = e => gPoleas.visible = e.target.checked;
+
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>

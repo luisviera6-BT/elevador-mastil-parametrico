@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Elevador Lucho 3D</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{overflow:hidden;background:#0a0a0a;font-family:Arial,sans-serif;touch-action:none}
+#info{position:absolute;top:10px;left:10px;color:#fff;background:rgba(0,0,0,.85);padding:12px;border-radius:10px;border:2px solid #0f8;z-index:100;font-size:11px;max-width:220px}
+#info h2{color:#0f8;margin-bottom:8px;font-size:14px}
+#info p{margin:4px 0}
+.label{color:#fa0;font-weight:bold}
+#controls{position:absolute;top:10px;right:10px;background:rgba(0,0,0,.85);color:#fff;padding:12px;border-radius:10px;border:2px solid #0af;z-index:100;font-size:11px;max-width:200px}
+#controls h3{color:#0af;margin-bottom:8px;font-size:13px}
+#controls label{display:block;margin:4px 0;color:#ccc;cursor:pointer}
+#controls input{margin-right:5px}
+#btn-animar{background:#0af;color:#fff;border:none;padding:8px 12px;border-radius:6px;cursor:pointer;margin-top:8px;font-size:12px;width:100%}
+#btn-animar:hover{background:#08c}
+#height-ind{position:absolute;bottom:80px;left:10px;background:rgba(0,0,0,.85);color:#fff;padding:10px;border-radius:10px;border:2px solid #f0f;z-index:100;font-size:12px}
+#height-ind .val{color:#f0f;font-size:20px;font-weight:bold}
+#help{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.85);color:#fff;padding:8px 15px;border-radius:10px;border:2px solid #fa0;z-index:100;font-size:10px;white-space:nowrap}
+#help span{color:#fa0;font-weight:bold;margin:0 5px}
+</style>
+</head>
+<body>
+<div id="info">
+<h2>🏗️ Elevador Lucho</h2>
+<p><span class="label">Base:</span> 1.20m × 0.80m</p>
+<p><span class="label">Altura:</span> 10.5m</p>
+<p><span class="label">Postes:</span> 50×50×3mm</p>
+<p><span class="label">Travesaños:</span> 40×40×2mm</p>
+<p><span class="label">Plataforma:</span> 1.0m × 0.70m</p>
+<p><span class="label">Peso:</span> ~220 kg</p>
+<p><span class="label">Carga máx:</span> 500 kg</p>
+</div>
+
+<div id="controls">
+<h3>🎮 Controles</h3>
+<label><input type="checkbox" id="chk-postes" checked> Postes (rojo)</label>
+<label><input type="checkbox" id="chk-trav" checked> Travesaños</label>
+<label><input type="checkbox" id="chk-plat" checked> Plataforma</label>
+<label><input type="checkbox" id="chk-ruedas" checked> Ruedas</label>
+<label><input type="checkbox" id="chk-gatas" checked> Gatas</label>
+<label><input type="checkbox" id="chk-motor" checked> Motor</label>
+<label><input type="checkbox" id="chk-cables" checked> Cables</label>
+<button id="btn-animar">▶️ Animar</button>
+</div>
+
+<div id="height-ind">
+<div>Altura:</div>
+<div class="val" id="h-val">1.00m</div>
+</div>
+
+<div id="help">
+<span>1 dedo:</span> Rotar <span>2 dedos:</span> Zoom
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+// Escena
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1a1a2e);
+scene.fog = new THREE.Fog(0x1a1a2e, 15, 50);
+
+// Cámara
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 1000);
+camera.position.set(4, 8, 12);
+
+// Renderer
+const renderer = new THREE.WebGLRenderer({antialias: true});
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+// Controles
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.05;
+controls.target.set(0, 5, 0);
+
+// Luces
+scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+const dl = new THREE.DirectionalLight(0xffffff, 0.8);
+dl.position.set(8, 15, 8);
+dl.castShadow = true;
+scene.add(dl);
+
+// Suelo
+const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(30, 30),
+    new THREE.MeshStandardMaterial({color: 0x222, roughness: 0.8})
+);
+floor.rotation.x = -Math.PI/2;
+floor.receiveShadow = true;
+scene.add(floor);
+scene.add(new THREE.GridHelper(30, 60, 0x444, 0x333));
+
+// Materiales
+const mP = new THREE.MeshStandardMaterial({color: 0xcc3333, metalness: .7, roughness: .3});
+const mT = new THREE.MeshStandardMaterial({color: 0x222, metalness: .7, roughness: .3});
+const mB = new THREE.MeshStandardMaterial({color: 0x444, metalness: .8, roughness: .2});
+const mPl = new THREE.MeshStandardMaterial({color: 0x888, metalness: .6, roughness: .4});
+const mR = new THREE.MeshStandardMaterial({color: 0xff0, metalness: .5, roughness: .5});
+const mG = new THREE.MeshStandardMaterial({color: 0xaaa, metalness: .8, roughness: .2});
+const mM = new THREE.MeshStandardMaterial({color: 0x06c, metalness: .7, roughness: .3});
+const mC = new THREE.LineBasicMaterial({color: 0xccc});
+
+// Grupos
+const groups = {
+    postes: new THREE.Group(),
+    trav: new THREE.Group(),
+    plat: new THREE.Group(),
+    ruedas: new THREE.Group(),
+    gatas: new THREE.Group(),
+    motor: new THREE.Group(),
+    cables: new THREE.Group()
+};
+Object.values(groups).forEach(g => scene.add(g));
+
+// Dimensiones
+const bW = 1.20, bD = 0.80, alt = 10.5;
+const pS = 0.05, tS = 0.04, pW = 1.00, pD = 0.70;
+const posts = [
+    [-bW/2 + pS/2, -bD/2 + pS/2],
+    [bW/2 - pS/2, -bD/2 + pS/2],
+    [-bW/2 + pS/2, bD/2 - pS/2],
+    [bW/2 - pS/2, bD/2 - pS/2]
+];
+
+// Función tubo
+function tube(w, h, d, m, x, y, z, g) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    g.add(mesh);
+    return mesh;
+}
+
+// BASE
+const bH = 0.05;
+tube(bW, bH, pS, mB, 0, bH/2, -bD/2 + pS/2, groups.postes);
+tube(bW, bH, pS, mB, 0, bH/2, bD/2 - pS/2, groups.postes);
+tube(pS, bH, bD, mB, -bW/2 + pS/2, bH/2, 0, groups.postes);
+tube(pS, bH, bD, mB, bW/2 - pS/2, bH/2, 0, groups.postes);
+tube(bW, 0.03, 0.03, mB, 0, 0.015, 0, groups.postes);
+tube(0.03, 0.03, bD, mB, 0, 0.015, 0, groups.postes);
+
+// POSTES
+const pH = alt - 0.5;
+posts.forEach(([x, z]) => tube(pS, pH, pS, mP, x, bH + pH/2, z, groups.postes));
+
+// TRAVESAÑOS
+const nN = 10;
+for (let i = 1; i <= nN; i++) {
+    const y = bH + (pH/nN) * i;
+    tube(bW - pS, tS, tS, mT, 0, y, -bD/2 + pS/2, groups.trav);
+    tube(bW - pS, tS, tS, mT, 0, y, bD/2 - pS/2, groups.trav);
+    tube(tS, tS, bD - pS, mT, -bW/2 + pS/2, y, 0, groups.trav);
+    tube(tS, tS, bD - pS, mT, bW/2 - pS/2, y, 0, groups.trav);
+}
+
+// DIAGONALES X
+for (let i = 0; i < nN; i += 2) {
+    const y1 = bH + (pH/nN) * i;
+    const y2 = bH + (pH/nN) * (i + 2);
+    const yM = (y1 + y2) / 2;
+    const dH = Math.sqrt((bW - pS)**2 + (y2 - y1)**2);
+    const ang = Math.atan2(y2 - y1, bW - pS);
+    [-bD/2 + pS/2, bD/2 - pS/2].forEach(z => {
+        const d1 = tube(dH, 0.02, 0.02, mT, 0, yM, z, groups.trav);
+        d1.rotation.z = ang;
+        const d2 = tube(dH, 0.02, 0.02, mT, 0, yM, z, groups.trav);
+        d2.rotation.z = -ang;
+    });
+}
+
+// PLATAFORMA (con referencias directas a cada parte)
+let platY = bH + 1.0;
+const bHt = 1.0;
+
+const plMesh = new THREE.Mesh(new THREE.BoxGeometry(pW, 0.05, pD), mPl);
+plMesh.position.set(0, platY, 0);
+plMesh.castShadow = true;
+groups.plat.add(plMesh);
+
+// Barandas verticales (4)
+const barV = [];
+[[-pW/2, -pD/2], [pW/2, -pD/2], [-pW/2, pD/2], [pW/2, pD/2]].forEach(([x, z]) => {
+    const b = tube(0.03, bHt, 0.03, mT, x, platY + bHt/2, z, groups.plat);
+    barV.push(b);
+});
+
+// Barandas horizontales superiores (4)
+const barH = [];
+barH.push(tube(pW, 0.03, 0.03, mT, 0, platY + bHt, -pD/2, groups.plat));
+barH.push(tube(pW, 0.03, 0.03, mT, 0, platY + bHt, pD/2, groups.plat));
+barH.push(tube(0.03, 0.03, pD, mT, -pW/2, platY + bHt, 0, groups.plat));
+barH.push(tube(0.03, 0.03, pD, mT, pW/2, platY + bHt, 0, groups.plat));
+
+// RUEDAS
+posts.forEach(([x, z]) => {
+    const r = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.04, 16), mR);
+    r.position.set(x, 0.05, z);
+    r.rotation.z = Math.PI/2;
+    r.castShadow = true;
+    groups.ruedas.add(r);
+});
+
+// GATAS
+posts.forEach(([x, z]) => {
+    const g = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.6, 8), mG);
+    g.position.set(x, -0.3, z);
+    groups.gatas.add(g);
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.02, 16), mG);
+    p.position.set(x, -0.6, z);
+    groups.gatas.add(p);
+});
+
+// MOTOR
+const mot = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 0.2), mM);
+mot.position.set(0, 0.15, 0);
+mot.castShadow = true;
+groups.motor.add(mot);
+
+// CABLES
+function updCables() {
+    groups.cables.clear();
+    posts.forEach(([x, z]) => {
+        const pts = [
+            new THREE.Vector3(x, platY, z),
+            new THREE.Vector3(x, alt - 0.2, z),
+            new THREE.Vector3(0, 0.2, 0)
+        ];
+        const cg = new THREE.BufferGeometry().setFromPoints(pts);
+        groups.cables.add(new THREE.Line(cg, mC));
+    });
+}
+updCables();
+
+// Actualizar posición de plataforma
+function updatePlatform() {
+    plMesh.position.y = platY;
+    barV.forEach(b => b.position.y = platY + bHt/2);
+    barH.forEach(b => b.position.y = platY + bHt);
+    updCables();
+    document.getElementById('h-val').textContent = (platY - bH).toFixed(2) + 'm';
+}
+
+// Controles de visibilidad
+document.getElementById('chk-postes').onchange = e => groups.postes.visible = e.target.checked;
+document.getElementById('chk-trav').onchange = e => groups.trav.visible = e.target.checked;
+document.getElementById('chk-plat').onchange = e => groups.plat.visible = e.target.checked;
+document.getElementById('chk-ruedas').onchange = e => groups.ruedas.visible = e.target.checked;
+document.getElementById('chk-gatas').onchange = e => groups.gatas.visible = e.target.checked;
+document.getElementById('chk-motor').onchange = e => groups.motor.visible = e.target.checked;
+document.getElementById('chk-cables').onchange = e => groups.cables.visible = e.target.checked;
+
+// Animación
+let anim = false, dir = 1;
+const minH = bH + 1.0, maxH = bH + 9.0;
+document.getElementById('btn-animar').onclick = () => {
+    anim = !anim;
+    document.getElementById('btn-animar').textContent = anim ? '⏸️ Pausar' : '▶️ Animar';
+};
+
+// Loop
+function animate() {
+    requestAnimationFrame(animate);
+    if (anim) {
+        platY += 0.02 * dir;
+        if (platY >= maxH) { platY = maxH; dir = -1; }
+        else if (platY <= minH) { platY = minH; dir = 1; }
+        updatePlatform();
+    }
+    controls.update();
+    renderer.render(scene, camera);
+}
+animate();
+
+// Resize
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
