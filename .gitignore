@@ -2,3 +2,7 @@ node_modules/
 *.mp4
 fotogramas.jpg
 /tmp/
+.DS_Store
+*.log
+.env*
+__pycache__/

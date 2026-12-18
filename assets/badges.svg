@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="392" height="26" viewBox="0 0 392 26"
+     role="img" aria-label="License MIT, Three.js 3D, Static site, No build">
+  <g fill="#202931">
+    <rect width="100" height="26" rx="6"/>
+    <rect x="108" width="96" height="26" rx="6"/>
+    <rect x="212" width="90" height="26" rx="6"/>
+    <rect x="310" width="82" height="26" rx="6"/>
+  </g>
+  <g fill="#78efca" font-family="Arial, sans-serif" font-size="12" font-weight="bold" text-anchor="middle">
+    <text x="50" y="17">License MIT</text>
+    <text x="156" y="17">Three.js 3D</text>
+    <text x="257" y="17">Static site</text>
+    <text x="351" y="17">No build</text>
+  </g>
+</svg>
